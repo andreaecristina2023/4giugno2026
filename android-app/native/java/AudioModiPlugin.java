@@ -333,6 +333,31 @@ public class AudioModiPlugin extends Plugin {
     @PluginMethod
     public void tvTogli(PluginCall call) { TvCasa.prefs(getContext()).edit().remove("tv").commit(); ComandiWidget.aggiornaTutti(getContext()); call.resolve(); }
 
+    // ---------- Spotify App Remote (sveglia con la playlist a telefono bloccato) ----------
+    @PluginMethod
+    public void spotifyStato(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("collegato", !SpotifyRemote.clientId(getContext()).isEmpty());
+        call.resolve(r);
+    }
+    @PluginMethod
+    public void spotifyCollega(PluginCall call) {
+        String id = call.getString("clientId", "").trim();
+        if (id.isEmpty()) { call.reject("Incolla il Client ID"); return; }
+        SpotifyRemote.collega(getContext(), id, err -> { if (err == null) call.resolve(); else call.reject(err); });
+    }
+    @PluginMethod
+    public void spotifyProva(PluginCall call) {
+        String uri = call.getString("uri", "");
+        if (uri.isEmpty()) { call.reject("Prima incolla il link di Spotify"); return; }
+        SpotifyRemote.suona(getContext(), uri, err -> { if (err == null) call.resolve(); else call.reject(err); });
+    }
+    @PluginMethod
+    public void spotifyScollega(PluginCall call) {
+        getContext().getSharedPreferences("CapacitorStorage", android.content.Context.MODE_PRIVATE).edit().remove("spotifyClientId").apply();
+        call.resolve();
+    }
+
     /** Il sito ha salvato le luci del widget: ridisegno "A&C Luci". */
     @PluginMethod
     public void aggiornaLuci(PluginCall call) {

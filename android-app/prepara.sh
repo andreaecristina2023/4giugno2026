@@ -19,6 +19,8 @@ npx cap sync android
 # 3. codice nativo: widget e plugin
 cp native/java/*.java "$PKG_DIR/"
 cp -r native/res/. android/app/src/main/res/
+# libreria ufficiale Spotify App Remote (sveglia con la playlist anche a telefono bloccato, serve Premium)
+mkdir -p android/app/libs && cp native/libs/*.aar android/app/libs/
 
 # 3b. app separata "A&C VPN" (Accessibilità): modulo :vpn nello stesso progetto, stessa firma di A&C
 rm -rf android/vpn && cp -r vpn-app android/vpn
@@ -127,6 +129,8 @@ b = open(g, encoding='utf-8').read()
 n = os.environ.get('GITHUB_RUN_NUMBER', '1')
 b = re.sub(r'versionCode \d+', 'versionCode ' + n, b)
 b = re.sub(r'versionName "[^"]*"', 'versionName "1.0.' + n + '"', b)
+if 'spotify-app-remote' not in b:
+    b = re.sub(r'dependencies\s*\{', "dependencies {\n    implementation files('libs/spotify-app-remote-release-0.8.0.aar')\n    implementation 'com.google.code.gson:gson:2.10.1'", b, count=1)
 open(g, 'w', encoding='utf-8').write(b)
 
 # colori della barra di stato e splash

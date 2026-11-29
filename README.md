@@ -58,6 +58,8 @@ Se una versione futura chiede permessi nuovi, il tasto lo dice: in quel caso rip
 
 Le cartelle "A&C Album" (foto) e "A&C Allegati" (biglietti, documenti di viaggio) vengono create accanto al foglio "Casa". Se l'album non va, esegui la funzione `verificaAlbum`: nel registro trovi il link alla cartella oppure il motivo dell'errore.
 
+**🟢 Spotify a telefono bloccato (Premium):** nelle Sveglie, sotto il link di Spotify, **Collega Spotify**: si crea una volta un'app su developer.spotify.com (Redirect URI `aec-casa://spotify`, Android package `it.andreaecristina.casa`, SHA1 `5B:90:AE:F2:60:EC:20:05:2B:D8:56:20:E6:3B:F6:BA:AC:A6:B1:F2`) e si incolla il Client ID. A&C usa la libreria ufficiale Spotify App Remote (`android-app/native/libs`, Apache 2.0): alla sveglia chiede direttamente a Spotify di suonare la playlist scelta, anche a telefono bloccato; se non riesce restano la suoneria e il "Play".
+
 **💡 Luce con la sveglia** (sveglie del turnario, solo app): *Niente*, *💡 Con la sveglia* (quando suona la luce si accende in bianco) o *🌅 Alba* (5–30 minuti prima si accende arancio al minimo e sale piano fino al bianco all'ora della sveglia; notifica silenziosa con "Ferma la luce"). Si scelgono luminosità e bianco finale (caldo ↔ freddo) e, se ci sono più luci con ★, quale. Serve il telefono sul Wi-Fi di casa con le luci in modalità Wi-Fi; fuori casa la sveglia suona lo stesso. "Prova la luce" / "Prova l'alba (40 secondi)" per vedere l'effetto; la prova del suono non accende la luce.
 
 ## Turni VVF

@@ -2247,6 +2247,29 @@
   var NOMI_SPOTIFY = { track: 'brano', playlist: 'playlist', album: 'album', artist: 'artista', episode: 'episodio', show: 'podcast' };
   function quandoBreve(ms) { var d = new Date(ms); return C.dataBreve(C.iso(d)) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
+  // collegamento ufficiale con Spotify (App Remote, serve Premium): la sveglia suona la playlist anche a telefono bloccato
+  function collegaSpotify() {
+    foglio.classList.remove('visore');
+    foglio.innerHTML = '<form method="dialog" id="form-spotify"><div class="maniglia"></div><h3 id="foglio-titolo">🟢 Collega Spotify</h3><div class="campi">' +
+      '<p>Una volta sola, dal computer o dal telefono, con lo stesso account Spotify Premium:</p><ol class="passi">' +
+      '<li>Apri <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>, accedi e premi <b>Create app</b>.</li>' +
+      '<li>Nome <code>A&amp;C</code>, descrizione <code>Sveglia</code>, Redirect URI <code>aec-casa://spotify</code> (premi Add), spunta <b>Android</b>, accetta e salva.</li>' +
+      '<li>In <b>Settings → Edit → Android packages</b> aggiungi: package <code>it.andreaecristina.casa</code> e SHA1 <code>5B:90:AE:F2:60:EC:20:05:2B:D8:56:20:E6:3B:F6:BA:AC:A6:B1:F2</code>. Salva.</li>' +
+      '<li>Copia il <b>Client ID</b> (in alto in Basic Information) e incollalo qui sotto.</li></ol>' +
+      '<label class="campo">Client ID<input type="text" name="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. 8f3c…"></label>' +
+      '<p class="testo-muto">Premendo Collega si apre Spotify e chiede di autorizzare A&amp;C: accetta. Se dice che l\'utente non è registrato, aggiungi la tua email in User Management.</p>' +
+      '<div class="azioni"><button class="btn" type="submit">Collega</button><button class="btn secondario" type="button" data-chiudi>Indietro</button></div></div></form>';
+    var fs = $('#form-spotify', foglio);
+    $('[data-chiudi]', fs).onclick = apriSveglie;
+    fs.onsubmit = function (e) {
+      e.preventDefault();
+      var id = fs.cid.value.trim(); if (!id) { toast('Incolla il Client ID'); return; }
+      toast('Si apre Spotify: autorizza A&C');
+      Native.audio.spotifyCollega(id).then(function () { toast('✓ Spotify collegato'); apriSveglie(); }).catch(function (err) { toast(err.message || 'Collegamento non riuscito'); });
+    };
+    foglio.showModal();
+  }
+
   // ---------- SVEGLIE (create nell'app Orologio del telefono) ----------
   var GIORNI_SV = [[1, 'L', 'lun'], [2, 'M', 'mar'], [3, 'M', 'mer'], [4, 'G', 'gio'], [5, 'V', 'ven'], [6, 'S', 'sab'], [7, 'D', 'dom']];
   function sveglie() { return leggiLocale('aec.sveglie', []); }
@@ -2293,7 +2316,9 @@
               [['sistema', '🔔 Sveglia'], ['file', '🎵 Brano'], ['spotify', '🟢 Spotify']].map(function (o) { return '<button type="button" data-suono="' + o[0] + '" style="--c:var(--ardesia)" aria-pressed="' + (st.suono.tipo === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
               (st.suono.tipo === 'file' ? '<div class="suono-riga"><span>' + (st.suono.nome ? '🎵 ' + esc(st.suono.nome) : 'Nessun brano scelto') + '</span><button type="button" class="btn secondario piccolo" data-scegli-brano>' + (st.suono.uri ? 'Cambia' : 'Scegli dal telefono') + '</button></div>' : '') +
               (st.suono.tipo === 'spotify' ? '<label class="campo">Link di Spotify<span class="aiuto">In Spotify: ⋯ sul brano o sulla playlist → Condividi → Copia link, poi incollalo qui. Alla sveglia si apre Spotify e parte la musica; la suoneria resta finché la musica non parte davvero.</span><input type="url" name="st-spotify" value="' + esc(st.suono.link || '') + '" placeholder="https://open.spotify.com/playlist/…"></label>' +
-                (st.suono.spotify ? '<span class="aiuto">✓ ' + esc(NOMI_SPOTIFY[st.suono.spotify.split(':')[1]] || 'link') + ' di Spotify</span>' : '') : '') +
+                (st.suono.spotify ? '<span class="aiuto">✓ ' + esc(NOMI_SPOTIFY[st.suono.spotify.split(':')[1]] || 'link') + ' di Spotify</span>' : '') +
+                '<div class="azioni"><span class="testo-muto" data-spotify-stato>…</span><button type="button" class="btn secondario piccolo" data-spotify-collega>🟢 Collega Spotify (Premium)</button>' +
+                (st.suono.spotify ? '<button type="button" class="btn secondario piccolo" data-spotify-prova>▶ Prova</button>' : '') + '</div>' : '') +
             '</div>' +
             (Native.isApp ? (function () {
               var lc = st.luce, tutte = (luci.dati && luci.dati.luci) || [];
@@ -2384,6 +2409,10 @@
         var lc = sveglieTurno().luce;
         Native.audio.provaLuce(lc).then(function () { toast(lc.modo === 'alba' ? '🌅 Alba di prova: 40 secondi' : '💡 Luce accesa'); }).catch(function (e) { toast((e && e.message) || 'Luce non disponibile'); });
       };
+      var sps = $('[data-spotify-stato]', f);
+      if (sps) Native.audio.spotifyStato().then(function (r) { sps.textContent = r.collegato ? '✓ Spotify collegato: parte anche a telefono bloccato' : 'Per farla partire a telefono bloccato:'; var bc = $('[data-spotify-collega]', f); if (bc && r.collegato) bc.textContent = 'Ricollega'; });
+      var spc = $('[data-spotify-collega]', f); if (spc) spc.onclick = collegaSpotify;
+      var spp = $('[data-spotify-prova]', f); if (spp) spp.onclick = function () { toast('Faccio partire Spotify…'); Native.audio.spotifyProva(sveglieTurno().suono.spotify).then(function () { toast('▶ Spotify parte'); }).catch(function (e) { toast(e.message || 'Spotify non risponde'); }); };
       var prova = $('[data-prova-sveglia]', f);
       if (prova) prova.onclick = function () {
         Native.audio.provaSveglia(sveglieTurno().suono).then(function () { toast('Suona: tocca Ferma', 'Ferma', function () { Native.audio.fermaSveglia(); }); }).catch(function () { toast('Disponibile solo nell\'app Android'); });
