@@ -344,7 +344,32 @@ public class AudioModiPlugin extends Plugin {
     public void spotifyCollega(PluginCall call) {
         String id = call.getString("clientId", "").trim();
         if (id.isEmpty()) { call.reject("Incolla il Client ID"); return; }
-        SpotifyRemote.collega(getActivity() != null ? getActivity() : getContext(), id, err -> { if (err == null) call.resolve(); else call.reject(err); });
+        getContext().getSharedPreferences("CapacitorStorage", android.content.Context.MODE_PRIVATE).edit().putString("spotifyClientId", id).apply();
+        try {
+            // 1) autorizzazione con la libreria ufficiale di accesso (si apre Spotify o la pagina di accesso)
+            com.spotify.sdk.android.auth.AuthorizationRequest req = new com.spotify.sdk.android.auth.AuthorizationRequest.Builder(id,
+                com.spotify.sdk.android.auth.AuthorizationResponse.Type.TOKEN, SpotifyRemote.REDIRECT).setScopes(new String[] { "app-remote-control" }).build();
+            android.content.Intent i = com.spotify.sdk.android.auth.AuthorizationClient.createLoginActivityIntent(getActivity(), req);
+            startActivityForResult(call, i, "spotifyAutorizzato");
+        } catch (Exception e) { call.reject("Spotify: " + e.getMessage()); }
+    }
+
+    @ActivityCallback
+    private void spotifyAutorizzato(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        com.spotify.sdk.android.auth.AuthorizationResponse r = com.spotify.sdk.android.auth.AuthorizationClient.getResponse(result.getResultCode(), result.getData());
+        switch (r.getType()) {
+            case TOKEN:
+                // 2) prova del collegamento App Remote (ora senza finestra)
+                SpotifyRemote.prova(getContext(), err -> { if (err == null) call.resolve(); else call.reject(err); });
+                break;
+            case ERROR:
+                String e = r.getError() == null ? "" : r.getError();
+                call.reject(e.contains("INVALID_CLIENT") || e.contains("invalid_client") ? "Client ID non valido" : e.contains("redirect") ? "Redirect URI diverso: deve essere aec-casa://spotify" : "Spotify: " + e);
+                break;
+            default:
+                call.reject("Autorizzazione annullata");
+        }
     }
     @PluginMethod
     public void spotifyProva(PluginCall call) {

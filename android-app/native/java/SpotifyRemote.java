@@ -44,6 +44,23 @@ public class SpotifyRemote {
         h.postDelayed(() -> una.fatto("Spotify non ha risposto: apri l'app Spotify (accedi e fai partire un brano), poi torna qui e premi di nuovo Collega"), 30000);
     }
 
+    /** Dopo l'autorizzazione: verifica che il collegamento con l'app Spotify funzioni. */
+    static void prova(Context c, Esito esito) {
+        String id = clientId(c);
+        final boolean[] finito = { false };
+        final Esito una = err -> { if (finito[0]) return; finito[0] = true; esito.fatto(err); };
+        h.post(() -> {
+            try {
+                SpotifyAppRemote.connect(c.getApplicationContext(), new ConnectionParams.Builder(id).setRedirectUri(REDIRECT).showAuthView(true).build(),
+                    new Connector.ConnectionListener() {
+                        @Override public void onConnected(SpotifyAppRemote r) { SpotifyAppRemote.disconnect(r); una.fatto(null); }
+                        @Override public void onFailure(Throwable t) { una.fatto(spiega(t)); }
+                    });
+            } catch (Throwable t) { una.fatto(spiega(t)); }
+        });
+        h.postDelayed(() -> una.fatto("Autorizzato, ma l'app Spotify non risponde: aprila, fai partire un brano e riprova"), 30000);
+    }
+
     /** Fa suonare uri (spotify:playlist:…, spotify:track:…). */
     static void suona(Context c, String uri, Esito esito) {
         String id = clientId(c);
