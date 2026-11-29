@@ -344,7 +344,7 @@ public class AudioModiPlugin extends Plugin {
     public void spotifyCollega(PluginCall call) {
         String id = call.getString("clientId", "").trim();
         if (id.isEmpty()) { call.reject("Incolla il Client ID"); return; }
-        SpotifyRemote.collega(getContext(), id, err -> { if (err == null) call.resolve(); else call.reject(err); });
+        SpotifyRemote.collega(getActivity() != null ? getActivity() : getContext(), id, err -> { if (err == null) call.resolve(); else call.reject(err); });
     }
     @PluginMethod
     public void spotifyProva(PluginCall call) {

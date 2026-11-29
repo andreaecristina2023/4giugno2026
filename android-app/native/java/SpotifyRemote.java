@@ -25,15 +25,23 @@ public class SpotifyRemote {
     /** Prima volta: Spotify chiede di autorizzare A&C. */
     static void collega(Context c, String id, Esito esito) {
         c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).edit().putString("spotifyClientId", id.trim()).apply();
-        h.post(() -> {
+        final boolean[] finito = { false };
+        final Esito una = err -> { if (finito[0]) return; finito[0] = true; esito.fatto(err); };
+        // Spotify deve essere avviato: lo apro un attimo, poi chiedo il collegamento (con la finestra di autorizzazione)
+        try {
+            android.content.Intent l = c.getPackageManager().getLaunchIntentForPackage("com.spotify.music");
+            if (l == null) { una.fatto("Spotify non è installato"); return; }
+        } catch (Exception ignored) { }
+        h.postDelayed(() -> {
             try {
-                SpotifyAppRemote.connect(c.getApplicationContext(), new ConnectionParams.Builder(id.trim()).setRedirectUri(REDIRECT).showAuthView(true).build(),
+                SpotifyAppRemote.connect(c, new ConnectionParams.Builder(id.trim()).setRedirectUri(REDIRECT).showAuthView(true).build(),
                     new Connector.ConnectionListener() {
-                        @Override public void onConnected(SpotifyAppRemote r) { SpotifyAppRemote.disconnect(r); esito.fatto(null); }
-                        @Override public void onFailure(Throwable t) { esito.fatto(spiega(t)); }
+                        @Override public void onConnected(SpotifyAppRemote r) { SpotifyAppRemote.disconnect(r); una.fatto(null); }
+                        @Override public void onFailure(Throwable t) { una.fatto(spiega(t)); }
                     });
-            } catch (Throwable t) { esito.fatto(spiega(t)); }
-        });
+            } catch (Throwable t) { una.fatto(spiega(t)); }
+        }, 300);
+        h.postDelayed(() -> una.fatto("Spotify non ha risposto: apri l'app Spotify (accedi e fai partire un brano), poi torna qui e premi di nuovo Collega"), 30000);
     }
 
     /** Fa suonare uri (spotify:playlist:…, spotify:track:…). */
