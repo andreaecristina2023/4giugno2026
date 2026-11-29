@@ -2247,6 +2247,12 @@
   var NOMI_SPOTIFY = { track: 'brano', playlist: 'playlist', album: 'album', artist: 'artista', episode: 'episodio', show: 'podcast' };
   function quandoBreve(ms) { var d = new Date(ms); return C.dataBreve(C.iso(d)) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
+  function avvisoSpotify(titolo, testo) {
+    foglio.classList.remove('visore');
+    foglio.innerHTML = '<form method="dialog"><div class="maniglia"></div><h3 id="foglio-titolo">' + esc(titolo) + '</h3><div class="campi"><p style="white-space:pre-wrap">' + esc(testo) + '</p><div class="azioni"><button class="btn" type="button" data-ok>OK</button></div></div></form>';
+    $('[data-ok]', foglio).onclick = apriSveglie;
+    if (!foglio.open) foglio.showModal();
+  }
   // collegamento ufficiale con Spotify (App Remote, serve Premium): la sveglia suona la playlist anche a telefono bloccato
   function collegaSpotify() {
     foglio.classList.remove('visore');
@@ -2265,7 +2271,7 @@
       e.preventDefault();
       var id = fs.cid.value.trim(); if (!id) { toast('Incolla il Client ID'); return; }
       toast('Si apre Spotify: autorizza A&C');
-      Native.audio.spotifyCollega(id).then(function () { toast('✓ Spotify collegato'); apriSveglie(); }).catch(function (err) { alert('Collegamento con Spotify non riuscito.\n\n' + ((err && err.message) || 'Nessuna risposta')); });
+      Native.audio.spotifyCollega(id).then(function () { toast('✓ Spotify collegato'); apriSveglie(); }).catch(function (err) { avvisoSpotify('Collegamento non riuscito', (err && err.message) || 'Nessuna risposta'); });
     };
     foglio.showModal();
   }
@@ -2412,7 +2418,7 @@
       var sps = $('[data-spotify-stato]', f);
       if (sps) Native.audio.spotifyStato().then(function (r) { sps.textContent = r.collegato ? '✓ Spotify collegato: parte anche a telefono bloccato' : 'Per farla partire a telefono bloccato:'; var bc = $('[data-spotify-collega]', f); if (bc && r.collegato) bc.textContent = 'Ricollega'; });
       var spc = $('[data-spotify-collega]', f); if (spc) spc.onclick = collegaSpotify;
-      var spp = $('[data-spotify-prova]', f); if (spp) spp.onclick = function () { spp.disabled = true; spp.textContent = '⏳ Attendo Spotify…'; Native.audio.spotifyProva(sveglieTurno().suono.spotify).then(function () { spp.disabled = false; spp.textContent = '▶ Prova'; alert('Spotify ha accettato il comando: la musica dovrebbe partire. Se non senti niente, in Spotify scegli «Questo telefono» come dispositivo.'); }).catch(function (e) { spp.disabled = false; spp.textContent = '▶ Prova'; alert('Spotify non è partito.\n\n' + ((e && e.message) || 'Nessuna risposta')); }); };
+      var spp = $('[data-spotify-prova]', f); if (spp) spp.onclick = function () { spp.disabled = true; spp.textContent = '⏳ Attendo Spotify…'; Native.audio.spotifyProva(sveglieTurno().suono.spotify).then(function () { spp.disabled = false; spp.textContent = '▶ Prova'; avvisoSpotify('▶ Spotify', 'Spotify ha accettato il comando: la musica dovrebbe partire. Se non senti niente, in Spotify scegli «Questo telefono» come dispositivo.'); }).catch(function (e) { spp.disabled = false; spp.textContent = '▶ Prova'; avvisoSpotify('Spotify non è partito', (e && e.message) || 'Nessuna risposta'); }); };
       var prova = $('[data-prova-sveglia]', f);
       if (prova) prova.onclick = function () {
         Native.audio.provaSveglia(sveglieTurno().suono).then(function () { toast('Suona: tocca Ferma', 'Ferma', function () { Native.audio.fermaSveglia(); }); }).catch(function () { toast('Disponibile solo nell\'app Android'); });

@@ -51,9 +51,15 @@ public class SpotifyRemote {
         final Esito una = err -> { if (finito[0]) return; finito[0] = true; esito.fatto(err); };
         h.post(() -> {
             try {
-                SpotifyAppRemote.connect(c.getApplicationContext(), new ConnectionParams.Builder(id).setRedirectUri(REDIRECT).showAuthView(true).build(),
+                // contesto dell'attività (non dell'applicazione): così Spotify può mostrare la richiesta di autorizzazione
+                SpotifyAppRemote.connect(c, new ConnectionParams.Builder(id).setRedirectUri(REDIRECT).showAuthView(true).build(),
                     new Connector.ConnectionListener() {
-                        @Override public void onConnected(SpotifyAppRemote r) { SpotifyAppRemote.disconnect(r); una.fatto(null); }
+                        @Override public void onConnected(SpotifyAppRemote r) {
+                            // verifico subito che i comandi siano davvero autorizzati
+                            r.getPlayerApi().getPlayerState()
+                                .setResultCallback(x -> { SpotifyAppRemote.disconnect(r); una.fatto(null); })
+                                .setErrorCallback(t -> { SpotifyAppRemote.disconnect(r); una.fatto(spiega(t)); });
+                        }
                         @Override public void onFailure(Throwable t) { una.fatto(spiega(t)); }
                     });
             } catch (Throwable t) { una.fatto(spiega(t)); }
@@ -73,7 +79,7 @@ public class SpotifyRemote {
         h.post(() -> {
             if (aperto != null && aperto.isConnected()) { gioca(aperto, uri, fase, una); return; }
             try {
-                SpotifyAppRemote.connect(c.getApplicationContext(), new ConnectionParams.Builder(id).setRedirectUri(REDIRECT).showAuthView(true).build(),
+                SpotifyAppRemote.connect(c, new ConnectionParams.Builder(id).setRedirectUri(REDIRECT).showAuthView(true).build(),
                     new Connector.ConnectionListener() {
                         @Override public void onConnected(SpotifyAppRemote r) { aperto = r; gioca(r, uri, fase, una); }
                         @Override public void onFailure(Throwable t) { aperto = null; una.fatto(spiega(t)); }

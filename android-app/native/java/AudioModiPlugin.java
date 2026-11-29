@@ -361,7 +361,7 @@ public class AudioModiPlugin extends Plugin {
         switch (r.getType()) {
             case TOKEN:
                 // 2) prova del collegamento App Remote (ora senza finestra)
-                SpotifyRemote.prova(getContext(), err -> { if (err == null) call.resolve(); else call.reject(err); });
+                SpotifyRemote.prova(getActivity() != null ? getActivity() : getContext(), err -> { if (err == null) call.resolve(); else call.reject(err); });
                 break;
             case ERROR:
                 String e = r.getError() == null ? "" : r.getError();
@@ -375,7 +375,7 @@ public class AudioModiPlugin extends Plugin {
     public void spotifyProva(PluginCall call) {
         String uri = call.getString("uri", "");
         if (uri.isEmpty()) { call.reject("Prima incolla il link di Spotify"); return; }
-        SpotifyRemote.suona(getContext(), uri, err -> { if (err == null) call.resolve(); else call.reject(err); });
+        SpotifyRemote.suona(getActivity() != null ? getActivity() : getContext(), uri, err -> { if (err == null) call.resolve(); else call.reject(err); });
     }
     @PluginMethod
     public void spotifyScollega(PluginCall call) {
