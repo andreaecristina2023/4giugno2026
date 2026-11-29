@@ -61,23 +61,35 @@ public class SpotifyRemote {
         h.postDelayed(() -> una.fatto("Autorizzato, ma l'app Spotify non risponde: aprila, fai partire un brano e riprova"), 30000);
     }
 
-    /** Fa suonare uri (spotify:playlist:…, spotify:track:…). */
+    static SpotifyAppRemote aperto; // collegamento riusato
+
+    /** Fa suonare uri (spotify:playlist:…, spotify:track:…). Risponde sempre entro 25 secondi, dicendo a che punto si è fermato. */
     static void suona(Context c, String uri, Esito esito) {
         String id = clientId(c);
         if (id.isEmpty()) { esito.fatto("Spotify non collegato"); return; }
+        final boolean[] finito = { false };
+        final String[] fase = { "collegamento all'app Spotify" };
+        final Esito una = err -> { if (finito[0]) return; finito[0] = true; esito.fatto(err); };
         h.post(() -> {
+            if (aperto != null && aperto.isConnected()) { gioca(aperto, uri, fase, una); return; }
             try {
-                SpotifyAppRemote.connect(c.getApplicationContext(), new ConnectionParams.Builder(id).setRedirectUri(REDIRECT).showAuthView(false).build(),
+                SpotifyAppRemote.connect(c.getApplicationContext(), new ConnectionParams.Builder(id).setRedirectUri(REDIRECT).showAuthView(true).build(),
                     new Connector.ConnectionListener() {
-                        @Override public void onConnected(SpotifyAppRemote r) {
-                            r.getPlayerApi().play(uri)
-                                .setResultCallback(x -> { esito.fatto(null); h.postDelayed(() -> SpotifyAppRemote.disconnect(r), 15000); })
-                                .setErrorCallback(t -> { esito.fatto(spiega(t)); SpotifyAppRemote.disconnect(r); });
-                        }
-                        @Override public void onFailure(Throwable t) { esito.fatto(spiega(t)); }
+                        @Override public void onConnected(SpotifyAppRemote r) { aperto = r; gioca(r, uri, fase, una); }
+                        @Override public void onFailure(Throwable t) { aperto = null; una.fatto(spiega(t)); }
                     });
-            } catch (Throwable t) { esito.fatto(spiega(t)); }
+            } catch (Throwable t) { una.fatto(spiega(t)); }
         });
+        h.postDelayed(() -> una.fatto("Spotify non ha risposto (fermo a: " + fase[0] + "). Apri Spotify, controlla che suoni su «Questo telefono» e riprova."), 25000);
+    }
+
+    static void gioca(SpotifyAppRemote r, String uri, String[] fase, Esito una) {
+        fase[0] = "comando play inviato";
+        try {
+            r.getPlayerApi().play(uri)
+                .setResultCallback(x -> una.fatto(null))
+                .setErrorCallback(t -> { una.fatto(spiega(t)); });
+        } catch (Throwable t) { una.fatto(spiega(t)); }
     }
 
     static String spiega(Throwable t) {
