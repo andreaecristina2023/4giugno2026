@@ -120,6 +120,11 @@ public class SvegliaSuono extends Service {
         Notification n = notifica(nome, t);
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID_NOTIFICA, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(ID_NOTIFICA, n);
+        // oltre alla notifica a schermo intero provo ad aprire direttamente la schermata della sveglia
+        try {
+            startActivity(new Intent(this, SvegliaSchermo.class).putExtra("nome", nome).putExtra("t", t)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        } catch (Exception e) { /* Android può non permetterlo: resta la notifica */ }
         suona();
         if (!"Prova".equals(nome)) AlbaLuce.allaSveglia(this); // luce con la sveglia (se scelta), non nella prova del suono
         h.removeCallbacksAndMessages(null);

@@ -2227,7 +2227,14 @@
     var firma = JSON.stringify(conf);
     if (!forza && firma === firmaSveglieTurno) return Promise.resolve(null);
     firmaSveglieTurno = firma;
-    return Native.audio.sveglieTurno(conf).catch(function () { return null; });
+    return Native.audio.sveglieTurno(conf).then(function (r) {
+      // senza il permesso "schermo intero" la sveglia non compare a telefono bloccato: lo dico una volta al giorno
+      if (r && conf.attive && r.schermoBloccato === false && leggiLocale('aec.avvisoSchermo', '') !== C.oggi()) {
+        scriviLocale('aec.avvisoSchermo', C.oggi());
+        setTimeout(function () { toast('⏰ Per vedere la sveglia a telefono bloccato consenti le notifiche a schermo intero', 'Consenti', function () { Native.audio.permessoSchermoSveglia(); }); }, 1500);
+      }
+      return r;
+    }).catch(function () { return null; });
   }
   // link di Spotify (Condividi → Copia link) o URI spotify:… → URI spotify:tipo:id
   function uriSpotify(t) {

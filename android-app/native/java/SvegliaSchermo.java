@@ -54,8 +54,7 @@ public class SvegliaSchermo extends Activity {
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
-            KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-            if (km != null) km.requestDismissKeyguard(this, null);
+            // NON chiedo di sbloccare: la sveglia deve restare sopra la schermata di blocco (prima compariva il PIN e la copriva)
         } else {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
@@ -103,5 +102,23 @@ public class SvegliaSchermo extends Activity {
         }
 
         setContentView(l);
+        nomeSveglia = nome;
     }
+
+    String nomeSveglia = "Sveglia";
+
+    /** Tasti del volume = Posticipa 10 minuti (come le sveglie del telefono). */
+    @Override
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
+            SvegliaTurno.posticipa(this, nomeSveglia);
+            android.widget.Toast.makeText(this, "Posticipata di 10 minuti", android.widget.Toast.LENGTH_SHORT).show();
+            finish();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public void onBackPressed() { /* indietro non chiude la sveglia: usa Spegni o Posticipa */ }
 }
