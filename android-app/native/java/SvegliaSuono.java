@@ -188,10 +188,10 @@ public class SvegliaSuono extends Service {
         // Spotify: quando la musica parte davvero tolgo la suoneria
         if ("spotify".equals(s.optString("tipo"))) {
             // provo ad aprire il brano/playlist scelti (a telefono bloccato Android può rimandarlo allo sblocco)
-            String uri = suono(this).optString("spotify", "");
-            if (!uri.isEmpty() && !SpotifyRemote.clientId(this).isEmpty()) {
+            String uriSp = suono(this).optString("spotify", "");
+            if (!uriSp.isEmpty() && !SpotifyRemote.clientId(this).isEmpty()) {
                 // collegamento ufficiale (Premium): suona la playlist scelta anche a telefono bloccato
-                SpotifyRemote.suona(this, uri, err -> { /* se fallisce restano suoneria e "Play" sotto */ });
+                SpotifyRemote.suona(this, uriSp, err -> { /* se fallisce restano suoneria e "Play" sotto */ });
             } else {
                 Intent sp = intentSpotify(this);
                 if (sp != null) try { startActivity(sp); } catch (Exception e) { /* non consentito: basta il Play sotto */ }
