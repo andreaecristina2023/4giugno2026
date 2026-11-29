@@ -81,6 +81,12 @@ public class SpotifyRemote {
     }
 
     static String spiega(Throwable t) {
+        String base = spiegaBase(t);
+        String n = t == null ? "" : t.getClass().getSimpleName() + ": " + t.getMessage();
+        return base + (n.isEmpty() ? "" : "\n\nDettaglio: " + n);
+    }
+
+    static String spiegaBase(Throwable t) {
         String n = t == null ? "" : t.getClass().getSimpleName() + " " + t.getMessage();
         if (n.contains("NotLoggedIn")) return "Spotify: accedi all'app Spotify sul telefono";
         if (n.contains("UserNotAuthorized") || n.contains("AUTHENTICATION")) return "Spotify: autorizzazione mancante (ricollega da A&C) o account non aggiunto in User Management";

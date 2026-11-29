@@ -2265,7 +2265,7 @@
       e.preventDefault();
       var id = fs.cid.value.trim(); if (!id) { toast('Incolla il Client ID'); return; }
       toast('Si apre Spotify: autorizza A&C');
-      Native.audio.spotifyCollega(id).then(function () { toast('✓ Spotify collegato'); apriSveglie(); }).catch(function (err) { toast(err.message || 'Collegamento non riuscito'); });
+      Native.audio.spotifyCollega(id).then(function () { toast('✓ Spotify collegato'); apriSveglie(); }).catch(function (err) { alert('Collegamento con Spotify non riuscito.\n\n' + ((err && err.message) || 'Nessuna risposta')); });
     };
     foglio.showModal();
   }
@@ -2412,7 +2412,7 @@
       var sps = $('[data-spotify-stato]', f);
       if (sps) Native.audio.spotifyStato().then(function (r) { sps.textContent = r.collegato ? '✓ Spotify collegato: parte anche a telefono bloccato' : 'Per farla partire a telefono bloccato:'; var bc = $('[data-spotify-collega]', f); if (bc && r.collegato) bc.textContent = 'Ricollega'; });
       var spc = $('[data-spotify-collega]', f); if (spc) spc.onclick = collegaSpotify;
-      var spp = $('[data-spotify-prova]', f); if (spp) spp.onclick = function () { toast('Faccio partire Spotify…'); Native.audio.spotifyProva(sveglieTurno().suono.spotify).then(function () { toast('▶ Spotify parte'); }).catch(function (e) { toast(e.message || 'Spotify non risponde'); }); };
+      var spp = $('[data-spotify-prova]', f); if (spp) spp.onclick = function () { toast('Faccio partire Spotify…'); Native.audio.spotifyProva(sveglieTurno().suono.spotify).then(function () { toast('▶ Spotify parte'); }).catch(function (e) { alert('Spotify non è partito.\n\n' + ((e && e.message) || 'Nessuna risposta')); }); };
       var prova = $('[data-prova-sveglia]', f);
       if (prova) prova.onclick = function () {
         Native.audio.provaSveglia(sveglieTurno().suono).then(function () { toast('Suona: tocca Ferma', 'Ferma', function () { Native.audio.fermaSveglia(); }); }).catch(function () { toast('Disponibile solo nell\'app Android'); });
