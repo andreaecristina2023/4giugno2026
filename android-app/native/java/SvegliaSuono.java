@@ -186,7 +186,23 @@ public class SvegliaSuono extends Service {
             else vib.vibrate(schema, 0);
         }
         // Spotify: quando la musica parte davvero tolgo la suoneria
-        if ("spotify".equals(s.optString("tipo"))) controllaMusica(0);
+        if ("spotify".equals(s.optString("tipo"))) {
+            // provo ad aprire il brano/playlist scelti (a telefono bloccato Android può rimandarlo allo sblocco)
+            Intent sp = intentSpotify(this);
+            if (sp != null) try { startActivity(sp); } catch (Exception e) { /* non consentito: basta il Play sotto */ }
+            controllaMusica(0);
+        }
+    }
+
+    /** "Play" mandato direttamente a Spotify (funziona anche a telefono bloccato e con Spotify chiuso: riprende l'ultima musica). */
+    static void playSpotify(Context c) {
+        for (int azione : new int[] { android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP }) {
+            try {
+                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage("com.spotify.music")
+                    .putExtra(Intent.EXTRA_KEY_EVENT, new android.view.KeyEvent(azione, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+                c.sendBroadcast(i);
+            } catch (Exception e) { /* Spotify non installato */ }
+        }
     }
 
     private void controllaMusica(final int giro) {
@@ -195,6 +211,8 @@ public class SvegliaSuono extends Service {
             if (player == null) return;
             // la nostra suoneria è sul canale sveglia: isMusicActive vede solo la musica (Spotify)
             if (am != null && am.isMusicActive()) { fermaPlayer(); if (vib != null) vib.cancel(); return; }
+            // ancora niente musica: ridò "Play" a Spotify dopo 2, 5, 9, 14, 20 e 30 secondi
+            if (giro == 2 || giro == 5 || giro == 9 || giro == 14 || giro == 20 || giro == 30) playSpotify(SvegliaSuono.this);
             if (giro < 60) controllaMusica(giro + 1);
         } }, 1000);
     }
