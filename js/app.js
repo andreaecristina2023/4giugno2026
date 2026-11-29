@@ -2247,9 +2247,18 @@
   var NOMI_SPOTIFY = { track: 'brano', playlist: 'playlist', album: 'album', artist: 'artista', episode: 'episodio', show: 'podcast' };
   function quandoBreve(ms) { var d = new Date(ms); return C.dataBreve(C.iso(d)) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
+  // piano B: l'autorizzazione si dà sul sito di Spotify (resta salvata sull'account); poi App Remote la trova già fatta
+  function urlAutorizzaSpotify(id) {
+    return 'https://accounts.spotify.com/authorize?client_id=' + encodeURIComponent(id) + '&response_type=code&redirect_uri=' + encodeURIComponent('aec-casa://spotify') + '&scope=app-remote-control&show_dialog=true';
+  }
   function avvisoSpotify(titolo, testo) {
+    var id = leggiLocale('aec.spotifyId', '');
+    var serveWeb = /AUTHENTICATION_SERVICE_UNAVAILABLE|UserNotAuthorized|authorization is required|autorizzazione/i.test(testo || '');
     foglio.classList.remove('visore');
-    foglio.innerHTML = '<form method="dialog"><div class="maniglia"></div><h3 id="foglio-titolo">' + esc(titolo) + '</h3><div class="campi"><p style="white-space:pre-wrap">' + esc(testo) + '</p><div class="azioni"><button class="btn" type="button" data-ok>OK</button></div></div></form>';
+    foglio.innerHTML = '<form method="dialog"><div class="maniglia"></div><h3 id="foglio-titolo">' + esc(titolo) + '</h3><div class="campi"><p style="white-space:pre-wrap">' + esc(testo) + '</p>' +
+      (serveWeb && id ? '<p><b>Soluzione:</b> autorizza A&amp;C dal sito di Spotify (una volta sola). Si apre il browser: accedi se serve e premi <b>Accetto</b>. Se alla fine il browser dice che non riesce ad aprire la pagina è normale: torna in A&amp;C e premi ▶ Prova.</p>' +
+        '<div class="azioni"><a class="btn" href="' + esc(urlAutorizzaSpotify(id)) + '" target="_blank" rel="noopener">🌐 Autorizza dal browser</a></div>' : '') +
+      '<div class="azioni"><button class="btn' + (serveWeb && id ? ' secondario' : '') + '" type="button" data-ok>OK</button></div></div></form>';
     $('[data-ok]', foglio).onclick = apriSveglie;
     if (!foglio.open) foglio.showModal();
   }
@@ -2264,12 +2273,20 @@
       '<li>Copia il <b>Client ID</b> (in alto in Basic Information) e incollalo qui sotto.</li></ol>' +
       '<label class="campo">Client ID<input type="text" name="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. 8f3c…"></label>' +
       '<p class="testo-muto">Premendo Collega si apre Spotify e chiede di autorizzare A&amp;C: accetta. Se dice che l\'utente non è registrato, aggiungi la tua email in User Management.</p>' +
-      '<div class="azioni"><button class="btn" type="submit">Collega</button><button class="btn secondario" type="button" data-chiudi>Indietro</button></div></div></form>';
+      '<div class="azioni"><button class="btn" type="submit">Collega</button><button class="btn secondario" type="button" data-autorizza-web>🌐 Autorizza dal browser</button><button class="btn secondario" type="button" data-chiudi>Indietro</button></div>' +
+      '<p class="testo-muto">Se Collega dice AUTHENTICATION_SERVICE_UNAVAILABLE o «autorizzazione mancante»: incolla il Client ID, premi 🌐 Autorizza dal browser, accetta, poi torna qui e premi Collega.</p></div></form>';
     var fs = $('#form-spotify', foglio);
+    fs.cid.value = leggiLocale('aec.spotifyId', '');
+    $('[data-autorizza-web]', fs).onclick = function () {
+      var id = fs.cid.value.trim(); if (!id) { toast('Incolla prima il Client ID'); return; }
+      scriviLocale('aec.spotifyId', id);
+      var a = document.createElement('a'); a.href = urlAutorizzaSpotify(id); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    };
     $('[data-chiudi]', fs).onclick = apriSveglie;
     fs.onsubmit = function (e) {
       e.preventDefault();
       var id = fs.cid.value.trim(); if (!id) { toast('Incolla il Client ID'); return; }
+      scriviLocale('aec.spotifyId', id);
       toast('Si apre Spotify: autorizza A&C');
       Native.audio.spotifyCollega(id).then(function () { toast('✓ Spotify collegato'); apriSveglie(); }).catch(function (err) { avvisoSpotify('Collegamento non riuscito', (err && err.message) || 'Nessuna risposta'); });
     };
