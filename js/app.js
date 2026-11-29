@@ -2247,50 +2247,54 @@
   var NOMI_SPOTIFY = { track: 'brano', playlist: 'playlist', album: 'album', artist: 'artista', episode: 'episodio', show: 'podcast' };
   function quandoBreve(ms) { var d = new Date(ms); return C.dataBreve(C.iso(d)) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
-  // piano B: l'autorizzazione si dà sul sito di Spotify (resta salvata sull'account); poi App Remote la trova già fatta
-  function urlAutorizzaSpotify(id) {
-    return 'https://accounts.spotify.com/authorize?client_id=' + encodeURIComponent(id) + '&response_type=code&redirect_uri=' + encodeURIComponent('aec-casa://spotify') + '&scope=app-remote-control&show_dialog=true';
-  }
-  function avvisoSpotify(titolo, testo) {
-    var id = leggiLocale('aec.spotifyId', '');
-    var serveWeb = /AUTHENTICATION_SERVICE_UNAVAILABLE|UserNotAuthorized|authorization is required|autorizzazione/i.test(testo || '');
-    foglio.classList.remove('visore');
-    foglio.innerHTML = '<form method="dialog"><div class="maniglia"></div><h3 id="foglio-titolo">' + esc(titolo) + '</h3><div class="campi"><p style="white-space:pre-wrap">' + esc(testo) + '</p>' +
-      (serveWeb && id ? '<p><b>Soluzione:</b> autorizza A&amp;C dal sito di Spotify (una volta sola). Si apre il browser: accedi se serve e premi <b>Accetto</b>. Se alla fine il browser dice che non riesce ad aprire la pagina è normale: torna in A&amp;C e premi ▶ Prova.</p>' +
-        '<div class="azioni"><a class="btn" href="' + esc(urlAutorizzaSpotify(id)) + '" target="_blank" rel="noopener">🌐 Autorizza dal browser</a></div>' : '') +
-      '<div class="azioni"><button class="btn' + (serveWeb && id ? ' secondario' : '') + '" type="button" data-ok>OK</button></div></div></form>';
-    $('[data-ok]', foglio).onclick = apriSveglie;
-    if (!foglio.open) foglio.showModal();
-  }
-  // collegamento ufficiale con Spotify (App Remote, serve Premium): la sveglia suona la playlist anche a telefono bloccato
+  // Spotify tramite il servizio online (Web API) e lo script del foglio: funziona a telefono bloccato e può suonare anche su Alexa
   function collegaSpotify() {
+    if (!Store.configurato()) { toast('Serve il foglio di casa collegato (Altro)'); return; }
+    var redirect = Store.conf().url;
     foglio.classList.remove('visore');
     foglio.innerHTML = '<form method="dialog" id="form-spotify"><div class="maniglia"></div><h3 id="foglio-titolo">🟢 Collega Spotify</h3><div class="campi">' +
-      '<p>Una volta sola, dal computer o dal telefono, con lo stesso account Spotify Premium:</p><ol class="passi">' +
-      '<li>Apri <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>, accedi e premi <b>Create app</b>.</li>' +
-      '<li>Nome <code>A&amp;C</code>, descrizione <code>Sveglia</code>, Redirect URI <code>aec-casa://spotify</code> (premi Add), spunta <b>Android</b>, accetta e salva.</li>' +
-      '<li>In <b>Settings → Edit → Android packages</b> aggiungi: package <code>it.andreaecristina.casa</code> e SHA1 <code>5B:90:AE:F2:60:EC:20:05:2B:D8:56:20:E6:3B:F6:BA:AC:A6:B1:F2</code>. Salva.</li>' +
-      '<li>Copia il <b>Client ID</b> (in alto in Basic Information) e incollalo qui sotto.</li></ol>' +
-      '<label class="campo">Client ID<input type="text" name="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. 8f3c…"></label>' +
-      '<p class="testo-muto">Premendo Collega si apre Spotify e chiede di autorizzare A&amp;C: accetta. Se dice che l\'utente non è registrato, aggiungi la tua email in User Management.</p>' +
-      '<div class="azioni"><button class="btn" type="submit">Collega</button><button class="btn secondario" type="button" data-autorizza-web>🌐 Autorizza dal browser</button><button class="btn secondario" type="button" data-chiudi>Indietro</button></div>' +
-      '<p class="testo-muto">Se Collega dice AUTHENTICATION_SERVICE_UNAVAILABLE o «autorizzazione mancante»: incolla il Client ID, premi 🌐 Autorizza dal browser, accetta, poi torna qui e premi Collega.</p></div></form>';
+      '<p>Una volta sola. Nella pagina della tua app su <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> (A&amp;C):</p><ol class="passi">' +
+      '<li><b>Edit → Redirect URIs</b>: aggiungi questo indirizzo (è quello dello script) e salva:<br><code style="word-break:break-all">' + esc(redirect) + '</code><br><button type="button" class="btn secondario piccolo" data-copia-redirect>📋 Copia indirizzo</button></li>' +
+      '<li>In <b>Basic Information</b> copia il <b>Client ID</b> e, con <b>View client secret</b>, il <b>Client Secret</b>, e incollali qui.</li>' +
+      '<li>Premi <b>Salva e autorizza</b>: si apre Spotify nel browser, premi <b>Accetto</b>. Compare «✓ Spotify collegato»: torna qui.</li></ol>' +
+      '<label class="campo">Client ID<input type="text" name="cid" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(leggiLocale('aec.spotifyId', '')) + '"></label>' +
+      '<label class="campo">Client Secret<input type="password" name="sec" autocomplete="off" placeholder="già salvato nello script? lascia vuoto"></label>' +
+      '<div class="azioni"><button class="btn" type="submit">Salva e autorizza</button><button class="btn secondario" type="button" data-chiudi>Indietro</button></div>' +
+      '<h3>Dove suona la sveglia</h3><p class="testo-muto">Il telefono deve avere Spotify aperto in sottofondo; Alexa e gli altri altoparlanti Spotify Connect sono sempre pronti.</p>' +
+      '<div id="sp-disp"><button type="button" class="btn secondario piccolo" data-sp-disp>🔎 Mostra i dispositivi</button></div></div></form>';
     var fs = $('#form-spotify', foglio);
-    fs.cid.value = leggiLocale('aec.spotifyId', '');
-    $('[data-autorizza-web]', fs).onclick = function () {
-      var id = fs.cid.value.trim(); if (!id) { toast('Incolla prima il Client ID'); return; }
-      scriviLocale('aec.spotifyId', id);
-      var a = document.createElement('a'); a.href = urlAutorizzaSpotify(id); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
-    };
     $('[data-chiudi]', fs).onclick = apriSveglie;
+    $('[data-copia-redirect]', fs).onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(redirect) : Promise.reject()).then(function () { toast('Indirizzo copiato'); }).catch(function () { toast('Copialo a mano'); }); };
+    $('[data-sp-disp]', fs).onclick = function () {
+      var box = $('#sp-disp', fs); box.innerHTML = '<p class="testo-muto">Cerco…</p>';
+      Store.chiama('spotify_dispositivi').then(function (r) {
+        var d = r.dispositivi || [];
+        box.innerHTML = (d.length ? '<div class="tv-app">' + d.map(function (x) { return '<button type="button" class="chip" data-sp-id="' + esc(x.id) + '" data-sp-nome="' + esc(x.nome) + '" aria-pressed="' + (x.id === r.scelto || x.nome === r.sceltoNome) + '">' + (x.tipo === 'Smartphone' ? '📱 ' : x.tipo === 'Speaker' ? '🔊 ' : '💻 ') + esc(x.nome) + '</button>'; }).join('') +
+          '<button type="button" class="chip" data-sp-id="" aria-pressed="' + !r.scelto + '">📱 Questo telefono (automatico)</button></div>' : '<p>Nessun dispositivo: apri Spotify sul telefono o accendi Alexa, poi riprova.</p>');
+        box.querySelectorAll('[data-sp-id]').forEach(function (b) { b.onclick = function () {
+          Store.chiama('spotify_scegli', { id: b.dataset.spId, nome: b.dataset.spNome || '' }).then(function () { toast('La sveglia suonerà su: ' + (b.dataset.spNome || 'questo telefono')); box.querySelectorAll('[data-sp-id]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); });
+        }; });
+      }).catch(function (e) { box.innerHTML = '<p>' + esc(e.message) + '</p>'; });
+    };
     fs.onsubmit = function (e) {
       e.preventDefault();
-      var id = fs.cid.value.trim(); if (!id) { toast('Incolla il Client ID'); return; }
+      var id = fs.cid.value.trim(), sec = fs.sec.value.trim();
+      if (!id) { toast('Incolla il Client ID'); return; }
       scriviLocale('aec.spotifyId', id);
-      toast('Si apre Spotify: autorizza A&C');
-      Native.audio.spotifyCollega(id).then(function () { toast('✓ Spotify collegato'); apriSveglie(); }).catch(function (err) { avvisoSpotify('Collegamento non riuscito', (err && err.message) || 'Nessuna risposta'); });
+      var req = { id: id, redirect: redirect }; if (sec) req.secret = sec;
+      Store.chiama('spotify_imposta', req).then(function (r) {
+        var c = Store.conf();
+        Native.audio.salvaSpotifyWeb({ url: c.url, chiave: c.chiave, chi: c.chi || '' });
+        var a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+      }).catch(function (err) { toast(/Servono/.test(err.message) ? 'Incolla anche il Client Secret' : err.message); });
     };
     foglio.showModal();
+  }
+  function avvisoSpotify(titolo, testo) {
+    foglio.classList.remove('visore');
+    foglio.innerHTML = '<form method="dialog"><div class="maniglia"></div><h3 id="foglio-titolo">' + esc(titolo) + '</h3><div class="campi"><p style="white-space:pre-wrap">' + esc(testo) + '</p><div class="azioni"><button class="btn" type="button" data-ok>OK</button></div></div></form>';
+    $('[data-ok]', foglio).onclick = apriSveglie;
+    if (!foglio.open) foglio.showModal();
   }
 
   // ---------- SVEGLIE (create nell'app Orologio del telefono) ----------
@@ -2433,9 +2437,13 @@
         Native.audio.provaLuce(lc).then(function () { toast(lc.modo === 'alba' ? '🌅 Alba di prova: 40 secondi' : '💡 Luce accesa'); }).catch(function (e) { toast((e && e.message) || 'Luce non disponibile'); });
       };
       var sps = $('[data-spotify-stato]', f);
-      if (sps) Native.audio.spotifyStato().then(function (r) { sps.textContent = r.collegato ? '✓ Spotify collegato: parte anche a telefono bloccato' : 'Per farla partire a telefono bloccato:'; var bc = $('[data-spotify-collega]', f); if (bc && r.collegato) bc.textContent = 'Ricollega'; });
+      if (sps && Store.configurato()) Store.chiama('spotify_stato').then(function (r) {
+        sps.textContent = r.collegato ? '✓ Spotify collegato' + (r.dispositivo ? ' · suona su ' + r.dispositivo : '') : 'Per farla partire a telefono bloccato:';
+        var bc = $('[data-spotify-collega]', f); if (bc && r.collegato) bc.textContent = '⚙ Spotify';
+        if (r.collegato) { var c = Store.conf(); Native.audio.salvaSpotifyWeb({ url: c.url, chiave: c.chiave, chi: c.chi || '' }); }
+      }).catch(function () { sps.textContent = 'Per farla partire a telefono bloccato (serve lo script aggiornato):'; });
       var spc = $('[data-spotify-collega]', f); if (spc) spc.onclick = collegaSpotify;
-      var spp = $('[data-spotify-prova]', f); if (spp) spp.onclick = function () { spp.disabled = true; spp.textContent = '⏳ Attendo Spotify…'; Native.audio.spotifyProva(sveglieTurno().suono.spotify).then(function () { spp.disabled = false; spp.textContent = '▶ Prova'; avvisoSpotify('▶ Spotify', 'Spotify ha accettato il comando: la musica dovrebbe partire. Se non senti niente, in Spotify scegli «Questo telefono» come dispositivo.'); }).catch(function (e) { spp.disabled = false; spp.textContent = '▶ Prova'; avvisoSpotify('Spotify non è partito', (e && e.message) || 'Nessuna risposta'); }); };
+      var spp = $('[data-spotify-prova]', f); if (spp) spp.onclick = function () { spp.disabled = true; spp.textContent = '⏳ Attendo Spotify…'; Store.chiama('spotify_suona', { uri: sveglieTurno().suono.spotify, telefono: true }).then(function (r) { spp.disabled = false; spp.textContent = '▶ Prova'; avvisoSpotify('▶ Spotify', 'Fatto: suona su «' + (r.dispositivo || '?') + '».'); }).catch(function (e) { spp.disabled = false; spp.textContent = '▶ Prova'; avvisoSpotify('Spotify non è partito', (e && e.message) || 'Nessuna risposta'); }); };
       var prova = $('[data-prova-sveglia]', f);
       if (prova) prova.onclick = function () {
         Native.audio.provaSveglia(sveglieTurno().suono).then(function () { toast('Suona: tocca Ferma', 'Ferma', function () { Native.audio.fermaSveglia(); }); }).catch(function () { toast('Disponibile solo nell\'app Android'); });

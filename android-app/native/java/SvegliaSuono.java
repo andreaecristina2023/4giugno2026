@@ -189,7 +189,17 @@ public class SvegliaSuono extends Service {
         if ("spotify".equals(s.optString("tipo"))) {
             // provo ad aprire il brano/playlist scelti (a telefono bloccato Android può rimandarlo allo sblocco)
             String uriSp = suono(this).optString("spotify", "");
-            if (!uriSp.isEmpty() && !SpotifyRemote.clientId(this).isEmpty()) {
+            if (!uriSp.isEmpty() && SpotifyWeb.attivo(this)) {
+                // servizio online di Spotify (tramite lo script): telefono o altro dispositivo scelto (es. Alexa)
+                final android.content.Context app = getApplicationContext();
+                new Thread(() -> {
+                    try {
+                        JSONObject r = SpotifyWeb.suona(app, uriSp);
+                        // suona su un altro dispositivo (Alexa…): il telefono non lo sente, quindi tolgo io la suoneria
+                        if (!"Smartphone".equals(r.optString("tipo"))) h.postDelayed(() -> { fermaPlayer(); if (vib != null) vib.cancel(); }, 4000);
+                    } catch (Exception e) { /* resta la suoneria */ }
+                }).start();
+            } else if (!uriSp.isEmpty() && !SpotifyRemote.clientId(this).isEmpty()) {
                 // collegamento ufficiale (Premium): suona la playlist scelta anche a telefono bloccato
                 SpotifyRemote.suona(this, uriSp, err -> { /* se fallisce restano suoneria e "Play" sotto */ });
             } else {

@@ -168,6 +168,7 @@ var Native = (function () {
     turnoAuto: function (conf) { return AudioPl ? AudioPl.turnoAuto(conf) : soloApp(); },
     // sveglie che seguono il turnario: { attive, eventi: [ { t: ms, nome } ] }
     sveglieTurno: function (conf) { return AudioPl ? AudioPl.sveglieTurno(conf) : soloApp(); },
+    salvaSpotifyWeb: function (o) { return Prefs ? Prefs.set({ key: 'spotifyWeb', value: JSON.stringify(o || {}) }) : Promise.resolve(); },
     spotifyStato: function () { return AudioPl && AudioPl.spotifyStato ? AudioPl.spotifyStato().catch(function () { return { collegato: false }; }) : Promise.resolve({ collegato: false }); },
     spotifyCollega: function (id) { return AudioPl.spotifyCollega({ clientId: id }); },
     spotifyProva: function (uri) { return AudioPl.spotifyProva({ uri: uri }); },
