@@ -920,6 +920,7 @@ function shellyCloudImposta(req) {
 function shellyCloudInfo() { var c = shConf(); return { ok: true, collegato: !!(c.server && c.auth), server: c.server, dispositivi: Object.keys(c.ids) }; }
 function shellyCloudStato(req) { var c = shConf(); return { ok: true, stato: shStato(shId(req.disp || 'caldaia', c), c) }; }
 function shellyCloud(req) {
+  if ((req.disp || 'caldaia') === 'caldaia' && req.on && termoConf().stagione === 'estate') throw new Error('☀️ Modalità estate: riscaldamento bloccato (cambiala nel termostato)');
   var c = shConf(), id = shId(req.disp || 'caldaia', c), on = !!req.on, sec = Math.max(0, Math.min(6 * 3600, +req.sec || 0));
   var corpo = { id: id, channel: 0, on: on };
   if (on && sec) corpo.toggle_after = sec;
@@ -937,29 +938,37 @@ function shellyCloud(req) {
 // ---------------- Termostato (Shelly H&T Gen3 + Shelly 1 Gen3 sulla caldaia, via Shelly Cloud) ----------------
 // Gira qui ogni 5 minuti, anche a telefoni spenti. Accende sempre con spegnimento automatico dopo 15 minuti:
 // se lo script si ferma, la caldaia si spegne da sola e torna a comandare il termostato di casa (TH400).
-var TERMO_DEF = { attivo: false, comfort: 20, ridotta: 17, fasce: '06:30-08:30, 17:00-23:00', isteresi: 0.3, sonda: '' };
+var TERMO_DEF = { attivo: false, stagione: 'inverno', comfort: 20, ridotta: 17, fasce: '06:30-08:30, 17:00-23:00', fasceFestivi: '', isteresi: 0.3, correzione: 0, sonda: '' };
 function termoConf() {
   var t = {}; try { t = JSON.parse(PropertiesService.getScriptProperties().getProperty('TERMO') || '{}'); } catch (e) { t = {}; }
   return Object.assign({}, TERMO_DEF, t);
 }
 function termoSalva(t) { PropertiesService.getScriptProperties().setProperty('TERMO', JSON.stringify(t)); }
+// fasce: "06:30-08:30, 17:00-23:00=21" (senza "=" vale la temperatura comfort), quante se ne vuole
 function termoFasce(txt) {
   return String(txt || '').split(/[,;\n]+/).map(function (x) {
-    var m = x.trim().match(/^(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})$/);
-    return m ? [(+m[1]) * 60 + (+m[2]), (+m[3]) * 60 + (+m[4])] : null;
-  }).filter(function (f) { return f && f[0] < 1440 && f[1] <= 1440; });
+    var m = x.trim().match(/^(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})(?:\s*[=@]\s*(\d{1,2}(?:[.,]\d)?)°?)?$/);
+    return m ? [(+m[1]) * 60 + (+m[2]), (+m[3]) * 60 + (+m[4]), m[5] ? +m[5].replace(',', '.') : null] : null;
+  }).filter(function (f) { return f && f[0] < 1440 && f[1] <= 1440 && (f[2] === null || (f[2] >= 5 && f[2] <= 28)); });
 }
-function termoInFascia(fasce, min) {
-  return fasce.some(function (f) { return f[0] <= f[1] ? (min >= f[0] && min < f[1]) : (min >= f[0] || min < f[1]); });
+function termoFasciaDi(fasce, min) {
+  for (var i = 0; i < fasce.length; i++) { var f = fasce[i]; if (f[0] <= f[1] ? (min >= f[0] && min < f[1]) : (min >= f[0] || min < f[1])) return f; }
+  return null;
 }
-function termoMinuti(d) { var h = Utilities.formatDate(d, 'Europe/Rome', 'HH:mm').split(':'); return (+h[0]) * 60 + (+h[1]); }
-// temperatura voluta adesso, e quando cambia la fascia
+// temperatura del programma in un momento: feriali o sabato/domenica (se scritte)
+function termoValore(t, d) {
+  var x = Utilities.formatDate(d, 'Europe/Rome', 'u HH:mm').split(/[ :]/), giorno = +x[0], min = (+x[1]) * 60 + (+x[2]);
+  var testo = giorno >= 6 && String(t.fasceFestivi || '').trim() ? t.fasceFestivi : t.fasce;
+  var f = termoFasciaDi(termoFasce(testo), min);
+  return { t: f ? (f[2] !== null ? f[2] : t.comfort) : t.ridotta, comfort: !!f };
+}
+// temperatura voluta adesso, e quando cambia (ricerca a passi di 5 minuti fino a 2 giorni)
 function termoObiettivo(t, ora) {
   ora = ora || new Date();
   if (t.manuale && t.manuale.fino > ora.getTime()) return { t: t.manuale.t, manuale: true, fino: t.manuale.fino };
-  var fasce = termoFasce(t.fasce), min = termoMinuti(ora), dentro = termoInFascia(fasce, min), fino = 0;
-  for (var k = 1; k <= 1440; k++) if (termoInFascia(fasce, (min + k) % 1440) !== dentro) { fino = ora.getTime() + k * 60000; break; }
-  return { t: dentro ? t.comfort : t.ridotta, comfort: dentro, fino: fino };
+  var ora0 = termoValore(t, ora), fino = 0, base = Math.ceil(ora.getTime() / 300000) * 300000;
+  for (var k = 0; k <= 576; k++) { var v = termoValore(t, new Date(base + k * 300000)); if (v.t !== ora0.t) { fino = base + k * 300000; break; } }
+  return { t: ora0.t, comfort: ora0.comfort, fino: fino };
 }
 function shLeggiTutti(ids, c) {
   var r = shCloud('/v2/devices/api/get', { ids: ids, select: ['status'] }, c);
@@ -971,7 +980,7 @@ function termoLetturaSonda(d) {
   var s = (d && d.status) || {};
   var te = s['temperature:0'] || {}, um = s['humidity:0'] || {}, pw = s['devicepower:0'] || {};
   if (te.tC === undefined || te.tC === null) return null;
-  return { t: Math.round(te.tC * 10) / 10, h: um.rh !== undefined ? Math.round(um.rh) : null, batteria: pw.battery ? pw.battery.percent : null, agg: d._updated || '' };
+  return { misurata: Math.round(te.tC * 10) / 10, t: Math.round(te.tC * 10) / 10, h: um.rh !== undefined ? Math.round(um.rh) : null, batteria: pw.battery ? pw.battery.percent : null, agg: d._updated || '' };
 }
 function termoComanda(c, id, on, sec) {
   var corpo = { id: id, channel: 0, on: on };
@@ -991,12 +1000,12 @@ function termoGiro() {
     var acceso = !!rel.output;
     r = { quando: Date.now(), acceso: acceso, fine: acceso && rel.timer_started_at && rel.timer_duration ? Math.round((rel.timer_started_at + rel.timer_duration) * 1000) : 0 };
     var letto = t.sonda ? termoLetturaSonda(m[t.sonda]) : null;
-    if (letto) { r.sonda = letto; t.sondaVista = Date.now(); } else if (t.ultimo && t.ultimo.sonda) r.sonda = t.ultimo.sonda;
+    if (letto) { letto.t = Math.round((letto.misurata + (+t.correzione || 0)) * 10) / 10; r.sonda = letto; t.sondaVista = Date.now(); } else if (t.ultimo && t.ultimo.sonda) r.sonda = t.ultimo.sonda;
     var ob = termoObiettivo(t); r.obiettivo = ob;
     if (t.manuale && !ob.manuale) delete t.manuale;
-    if (!t.attivo) {
+    if (!t.attivo || t.stagione === 'estate') {
       if (t.nostro && acceso) { termoComanda(c, caldaia, false); r.acceso = false; r.fine = 0; }
-      t.nostro = false; r.azione = 'spento';
+      t.nostro = false; r.azione = t.stagione === 'estate' ? 'estate' : 'spento';
     } else if (!letto && !(t.sondaVista && Date.now() - t.sondaVista < 3 * 3600000)) {
       if (t.nostro && acceso) { termoComanda(c, caldaia, false); r.acceso = false; }
       t.nostro = false; r.azione = 'senza sonda'; r.errore = t.sonda ? 'Il sensore non manda la temperatura da più di 3 ore' : 'Nessun sensore di temperatura scelto';
@@ -1018,7 +1027,7 @@ function termoTrigger(on) {
 }
 function termoRisposta(t) {
   t = t || termoConf();
-  return { ok: true, termo: { attivo: !!t.attivo, comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
+  return { ok: true, termo: { attivo: !!t.attivo, stagione: t.stagione, fasceFestivi: t.fasceFestivi, correzione: t.correzione, comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
     obiettivo: termoObiettivo(t), ultimo: t.ultimo || null, giro: ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'termoGiro'; }) } };
 }
 function termoStato(req) { return termoRisposta(req && req.aggiorna ? termoGiro() : null); }
@@ -1027,13 +1036,20 @@ function termoImposta(req) {
   if (req.comfort !== undefined && num(req.comfort, 5, 28) !== null) t.comfort = num(req.comfort, 5, 28);
   if (req.ridotta !== undefined && num(req.ridotta, 5, 28) !== null) t.ridotta = num(req.ridotta, 5, 28);
   if (req.isteresi !== undefined && isFinite(+req.isteresi)) t.isteresi = Math.max(0.1, Math.min(2, +req.isteresi));
-  if (req.fasce !== undefined) { if (String(req.fasce).trim() && !termoFasce(req.fasce).length) throw new Error('Fasce non valide: scrivi tipo 06:30-08:30, 17:00-23:00'); t.fasce = String(req.fasce); }
+  ['fasce', 'fasceFestivi'].forEach(function (k) {
+    if (req[k] === undefined) return;
+    var righe = String(req[k]).split(/[,;\n]+/).filter(function (x) { return x.trim(); });
+    if (righe.length !== termoFasce(req[k]).length) throw new Error('Fasce non valide: scrivi tipo 06:30-08:30, 17:00-23:00=21 (temperatura tra 5 e 28)');
+    t[k] = String(req[k]);
+  });
+  if (req.correzione !== undefined && isFinite(+req.correzione)) t.correzione = Math.max(-5, Math.min(5, Math.round(+req.correzione * 10) / 10));
+  if (req.stagione === 'estate' || req.stagione === 'inverno') { t.stagione = req.stagione; if (t.stagione === 'estate') delete t.manuale; }
   if (req.sonda !== undefined) t.sonda = String(req.sonda || '').toLowerCase().replace(/[^0-9a-z]/g, '');
   if (req.delta) { var ob = termoObiettivo(t); var nuovo = num(ob.t + (+req.delta), 5, 28); t.manuale = { t: nuovo, fino: ob.manuale ? ob.fino : (ob.fino || Date.now() + 4 * 3600000) }; }
   if (req.manuale === null) delete t.manuale;
   if (req.attivo !== undefined) { t.attivo = !!req.attivo; if (!t.attivo) delete t.manuale; }
   termoSalva(t);
-  termoTrigger(t.attivo);
+  termoTrigger(true); // in estate o spento gira lo stesso: legge il sensore e spegne la caldaia se l'aveva accesa lui
   return termoRisposta(termoGiro());
 }
 // cerca i sensori di temperatura nell'account Shelly

@@ -2009,6 +2009,7 @@
     return st;
   }
   function comandoRiscaldamento(sec) {
+    if (sec && leggiLocale('aec.termoStagione', 'inverno') === 'estate') return Promise.reject(new Error('☀️ Modalità estate: riscaldamento bloccato (cambiala in 🌡 Termostato)'));
     var m = sec ? 'Switch.Set?id=0&on=true&toggle_after=' + sec : 'Switch.Set?id=0&on=false';
     return rpcCaldaia(m).then(function () { return rpcCaldaia('Switch.GetStatus?id=0'); }, function (e) {
       if (!Store.configurato()) throw e;
@@ -2023,8 +2024,9 @@
   function oraBreve(ms) { return ms ? new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''; }
   function testoTermo(t) {
     var u = t.ultimo || {}, ob = t.obiettivo || {}, s = u.sonda;
-    var righe = [s ? '🌡 In casa <b>' + gradi(s.t) + '</b>' + (s.h != null ? ' · ' + s.h + '%' : '') + (s.batteria != null ? ' · 🔋 ' + s.batteria + '%' : '') : '🌡 Sensore: nessun dato'];
-    if (t.attivo) righe.push('Voluti <b>' + gradi(ob.t) + '</b>' + (ob.manuale ? ' (a mano fino alle ' + oraBreve(ob.fino) + ')' : ob.fino ? ' fino alle ' + oraBreve(ob.fino) + (ob.comfort ? ' (comfort)' : ' (ridotta)') : ''));
+    var righe = [s ? '🌡 In casa <b>' + gradi(s.t) + '</b>' + (s.misurata != null && s.misurata !== s.t ? ' (misurati ' + gradi(s.misurata) + ')' : '') + (s.h != null ? ' · ' + s.h + '%' : '') + (s.batteria != null ? ' · 🔋 ' + s.batteria + '%' : '') : '🌡 Sensore: nessun dato'];
+    if (t.stagione === 'estate') righe.push('☀️ Modalità estate: riscaldamento bloccato');
+    else if (t.attivo) righe.push('Voluti <b>' + gradi(ob.t) + '</b>' + (ob.manuale ? ' (a mano fino alle ' + oraBreve(ob.fino) + ')' : ob.fino ? ' fino alle ' + oraBreve(ob.fino) + (ob.comfort ? ' (comfort)' : ' (ridotta)') : ''));
     else righe.push('Termostato spento: comanda il TH400');
     righe.push(u.acceso ? '🔥 Caldaia accesa' + (u.azione === 'acceso a mano' ? ' a mano' : '') : 'Caldaia ferma');
     if (u.errore) righe.push('⚠️ ' + esc(u.errore));
@@ -2037,10 +2039,13 @@
     foglio.innerHTML = '<form method="dialog" id="form-termo"><div class="maniglia"></div><h3 id="foglio-titolo">🌡 Termostato</h3><div class="campi">' +
       '<p id="termo-stato">Leggo…</p>' +
       '<div class="azioni"><button class="btn secondario" type="button" data-tdelta="-0.5">− 0,5°</button><button class="btn secondario" type="button" data-tdelta="0.5">+ 0,5°</button><button class="btn secondario" type="button" data-tmanuale>Torna al programma</button></div>' +
+      '<label class="campo">Stagione<select name="stagione"><option value="inverno">❄️ Inverno (riscaldamento)</option><option value="estate">☀️ Estate (caldaia bloccata, solo lettura)</option></select></label>' +
       '<label class="spunta-vol"><input type="checkbox" name="attivo"> Termostato attivo (lo script accende la caldaia quando serve)</label>' +
-      '<label class="campo">Temperatura comfort (nelle fasce)<input type="number" name="comfort" min="5" max="28" step="0.5"></label>' +
-      '<label class="campo">Temperatura ridotta (fuori dalle fasce e di notte)<input type="number" name="ridotta" min="5" max="28" step="0.5"></label>' +
-      '<label class="campo">Fasce comfort<span class="aiuto">Tutti i giorni, es. 06:30-08:30, 17:00-23:00</span><input type="text" name="fasce" autocomplete="off"></label>' +
+      '<label class="campo">Temperatura comfort<span class="aiuto">Per le fasce senza «=»</span><input type="number" name="comfort" min="5" max="28" step="0.5"></label>' +
+      '<label class="campo">Temperatura ridotta<span class="aiuto">Fuori dalle fasce (notte, casa vuota)</span><input type="number" name="ridotta" min="5" max="28" step="0.5"></label>' +
+      '<label class="campo">Fasce lunedì–venerdì<span class="aiuto">Quante vuoi, ognuna con la sua temperatura: 06:30-08:30=20, 12:00-14:00=19, 17:00-23:00=21</span><input type="text" name="fasce" autocomplete="off"></label>' +
+      '<label class="campo">Fasce sabato e domenica<span class="aiuto">Vuoto = come i feriali</span><input type="text" name="fasceFestivi" autocomplete="off" placeholder="es. 08:00-23:00=20.5"></label>' +
+      '<label class="campo">Correzione del sensore (°)<span class="aiuto">Si somma alla temperatura misurata: es. −0,5 se il sensore segna mezzo grado in più del termometro a 1,5 m</span><input type="number" name="correzione" min="-5" max="5" step="0.1"></label>' +
       '<label class="campo">Isteresi (°)<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><input type="number" name="isteresi" min="0.1" max="2" step="0.1"></label>' +
       '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
       '<div class="azioni"><button class="btn secondario" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
@@ -2051,7 +2056,10 @@
     function mostra(t, campi) {
       stato.innerHTML = testoTermo(t);
       if (Native.isApp) Native.audio.salvaTermo(t);
+      scriviLocale('aec.termoStagione', t.stagione || 'inverno');
       if (!campi) return;
+      scriviLocale('aec.termoStagione', t.stagione || 'inverno');
+      f.stagione.value = t.stagione || 'inverno'; f.fasceFestivi.value = t.fasceFestivi || ''; f.correzione.value = t.correzione || 0;
       f.attivo.checked = !!t.attivo; f.comfort.value = t.comfort; f.ridotta.value = t.ridotta; f.fasce.value = t.fasce || ''; f.isteresi.value = t.isteresi;
       if (t.sonda && !f.sonda.querySelector('option[value="' + t.sonda + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(t.sonda) + '">' + esc(t.sonda) + '</option>');
       f.sonda.value = t.sonda || '';
@@ -2073,8 +2081,9 @@
     $('[data-tmanuale]', f).onclick = function () { manda({ manuale: null }, 'Torna al programma'); };
     f.onsubmit = function (e) {
       e.preventDefault();
-      manda({ attivo: f.attivo.checked, comfort: f.comfort.value, ridotta: f.ridotta.value, fasce: f.fasce.value, isteresi: f.isteresi.value, sonda: f.sonda.value },
-        f.attivo.checked ? '🌡 Termostato attivo' : 'Termostato spento');
+      manda({ attivo: f.attivo.checked, stagione: f.stagione.value, comfort: f.comfort.value, ridotta: f.ridotta.value, fasce: f.fasce.value, fasceFestivi: f.fasceFestivi.value,
+        correzione: f.correzione.value, isteresi: f.isteresi.value, sonda: f.sonda.value },
+        f.stagione.value === 'estate' ? '☀️ Modalità estate' : f.attivo.checked ? '🌡 Termostato attivo' : 'Termostato spento');
     };
     if (!foglio.open) foglio.showModal();
   }

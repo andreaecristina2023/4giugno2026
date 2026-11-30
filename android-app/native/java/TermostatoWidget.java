@@ -49,6 +49,7 @@ public class TermostatoWidget extends AppWidgetProvider {
         if (t == null || !t.has("attivo")) return "Tocca per impostare";
         JSONObject u = t.optJSONObject("ultimo"), ob = t.optJSONObject("obiettivo");
         boolean caldo = u != null && u.optBoolean("acceso");
+        if ("estate".equals(t.optString("stagione"))) return "☀️ Estate";
         if (!t.optBoolean("attivo")) return (caldo ? "🔥 " : "") + "Termostato spento";
         String s = (caldo ? "🔥 " : "") + "voluti " + (ob != null ? gradi(ob.optDouble("t")) : "--");
         if (ob != null && ob.optBoolean("manuale")) s += " ✋";
@@ -96,6 +97,7 @@ public class TermostatoWidget extends AppWidgetProvider {
         final double delta = intent.getDoubleExtra("delta", 0);
         final Context app = c.getApplicationContext();
         JSONObject t = dati(app);
+        if ("estate".equals(t.optString("stagione"))) { Toast.makeText(c, "☀️ Modalità estate: riscaldamento bloccato", Toast.LENGTH_LONG).show(); return; }
         if (!t.optBoolean("attivo")) { Toast.makeText(c, "Accendi il termostato dalla finestrella (tocca al centro)", Toast.LENGTH_LONG).show(); return; }
         // subito il numero nuovo nel widget, poi lo script
         try { JSONObject ob = t.optJSONObject("obiettivo"); if (ob != null) { ob.put("t", ob.optDouble("t") + delta).put("manuale", true); salva(app, t); disegnaTutti(app); } } catch (Exception ignored) { }

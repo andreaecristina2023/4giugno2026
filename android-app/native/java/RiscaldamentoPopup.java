@@ -34,6 +34,7 @@ public class RiscaldamentoPopup extends Activity {
 
     /** Accende per sec secondi (0 = spegne), in casa diretto, fuori tramite cloud. Da chiamare in un thread. */
     static JSONObject comanda(Context c, int sec) throws Exception {
+        if (sec > 0 && "estate".equals(TermostatoWidget.dati(c).optString("stagione"))) throw new Exception("☀️ Modalità estate: riscaldamento bloccato (cambiala in A&C → 🌡 Termostato)");
         try {
             Shelly.rpc(ip(c), sec > 0 ? "Switch.Set?id=0&on=true&toggle_after=" + sec : "Switch.Set?id=0&on=false");
         } catch (Exception e) {
@@ -132,7 +133,7 @@ public class RiscaldamentoPopup extends Activity {
     void mostraTermo(JSONObject t) {
         if (termo == null || t == null) return;
         JSONObject u = t.optJSONObject("ultimo"), sonda = u != null ? u.optJSONObject("sonda") : null;
-        String casa = sonda != null ? "🌡 In casa " + TermostatoWidget.gradi(sonda.optDouble("t")) + (sonda.isNull("h") ? "" : " · " + sonda.optInt("h") + "%") : "🌡 Sensore: nessun dato";
+        String casa = sonda != null ? "🌡 In casa " + TermostatoWidget.gradi(sonda.optDouble("t")) + (sonda.has("misurata") && sonda.optDouble("misurata") != sonda.optDouble("t") ? " (misurati " + TermostatoWidget.gradi(sonda.optDouble("misurata")) + ")" : "") + (sonda.isNull("h") ? "" : " · " + sonda.optInt("h") + "%") : "🌡 Sensore: nessun dato";
         termo.setText(casa + "\n" + TermostatoWidget.riassunto(t));
         boolean on = t.optBoolean("attivo");
         autoTasto.setText(on ? "Auto ✓" : "Auto");
