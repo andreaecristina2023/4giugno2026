@@ -121,7 +121,7 @@ public class RiscaldamentoPopup extends Activity {
             r2.addView(tastoTermo("+", 0.5), peso());
             scheda.addView(r2);
             mostraTermo(TermostatoWidget.dati(this));
-            new Thread(() -> { try { JSONObject t = TermostatoWidget.aggiorna(getApplicationContext(), false); ui.post(() -> mostraTermo(t)); } catch (Exception e) { ui.post(() -> termo.setText("🌡 " + e.getMessage())); } }).start();
+            new Thread(() -> { try { JSONObject tr = TermostatoWidget.aggiorna(getApplicationContext(), false); ui.post(() -> mostraTermo(tr)); } catch (Exception e) { ui.post(() -> termo.setText("🌡 " + e.getMessage())); } }).start();
         }
 
         new Thread(() -> { try { aggiorna(getApplicationContext()); } catch (Exception e) { ui.post(() -> stato.setText(e.getMessage())); return; } ui.post(() -> { stato.setText(testo(this)); ComandiWidget.aggiornaTutti(getApplicationContext()); }); }).start();
