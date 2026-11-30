@@ -23,7 +23,28 @@ public class RiscaldamentoPopup extends Activity {
 
     /** Legge lo stato dallo Shelly e lo salva per il widget. Da chiamare in un thread. */
     static JSONObject aggiorna(Context c) throws Exception {
-        JSONObject st = Shelly.rpc(ip(c), "Switch.GetStatus?id=0");
+        JSONObject st;
+        try { st = Shelly.rpc(ip(c), "Switch.GetStatus?id=0"); }
+        catch (Exception e) {
+            if (!ScriptCasa.attivo(c)) throw e; // fuori casa: passa dallo Shelly Cloud tramite lo script
+            st = ScriptCasa.chiama(c, new JSONObject().put("azione", "shelly_cloud_stato").put("disp", "caldaia")).getJSONObject("stato");
+        }
+        return salva(c, st);
+    }
+
+    /** Accende per sec secondi (0 = spegne), in casa diretto, fuori tramite cloud. Da chiamare in un thread. */
+    static JSONObject comanda(Context c, int sec) throws Exception {
+        try {
+            Shelly.rpc(ip(c), sec > 0 ? "Switch.Set?id=0&on=true&toggle_after=" + sec : "Switch.Set?id=0&on=false");
+        } catch (Exception e) {
+            if (!ScriptCasa.attivo(c)) throw e;
+            JSONObject r = ScriptCasa.chiama(c, new JSONObject().put("azione", "shelly_cloud").put("disp", "caldaia").put("on", sec > 0).put("sec", sec));
+            return salva(c, r.getJSONObject("stato"));
+        }
+        return aggiorna(c);
+    }
+
+    static JSONObject salva(Context c, JSONObject st) {
         long fine = 0;
         if (st.optBoolean("output") && st.has("timer_started_at") && st.has("timer_duration"))
             fine = Math.round((st.optDouble("timer_started_at") + st.optDouble("timer_duration")) * 1000);
@@ -87,7 +108,7 @@ public class RiscaldamentoPopup extends Activity {
         riga.addView(tasto("Spegni", false, 0), peso());
         scheda.addView(riga);
 
-        new Thread(() -> { try { aggiorna(getApplicationContext()); } catch (Exception e) { ui.post(() -> stato.setText(e.getMessage())); return; } ui.post(() -> stato.setText(testo(this))); }).start();
+        new Thread(() -> { try { aggiorna(getApplicationContext()); } catch (Exception e) { ui.post(() -> stato.setText(e.getMessage())); return; } ui.post(() -> { stato.setText(testo(this)); ComandiWidget.aggiornaTutti(getApplicationContext()); }); }).start();
     }
 
     LinearLayout.LayoutParams peso() { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(54), 1); lp.setMargins(dp(3), 0, dp(3), 0); return lp; }
@@ -103,9 +124,8 @@ public class RiscaldamentoPopup extends Activity {
             new Thread(() -> {
                 String msg;
                 try {
-                    Shelly.rpc(ip(app), sec > 0 ? "Switch.Set?id=0&on=true&toggle_after=" + sec : "Switch.Set?id=0&on=false");
-                    aggiorna(app);
-                    msg = testo(app);
+                    JSONObject st = comanda(app, sec);
+                    msg = testo(app) + (st.optBoolean("cloud") ? " (da fuori casa)" : "");
                 } catch (Exception e) { msg = e.getMessage(); }
                 final String m = msg;
                 ui.post(() -> { stato.setText(m); ComandiWidget.aggiornaTutti(app); });

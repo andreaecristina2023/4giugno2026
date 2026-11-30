@@ -97,6 +97,10 @@ function doPost(e) {
     else if (req.azione === 'spotify_dispositivi') out = spotifyDispositivi();
     else if (req.azione === 'spotify_scegli') out = spotifyScegli(req);
     else if (req.azione === 'spotify_suona') out = spotifySuona(req);
+    else if (req.azione === 'shelly_cloud_imposta') out = shellyCloudImposta(req);
+    else if (req.azione === 'shelly_cloud_info') out = shellyCloudInfo();
+    else if (req.azione === 'shelly_cloud_stato') out = shellyCloudStato(req);
+    else if (req.azione === 'shelly_cloud') out = shellyCloud(req);
     else if (req.azione === 'script_aggiorna') out = aggiornaDaGithub({ forza: !!req.forza, url: req.url });
     else if (req.azione === 'script_ripristina') out = ripristinaScript({ url: req.url });
     else if (req.azione === 'script_info') out = infoScript();
@@ -862,6 +866,68 @@ function luciLocaliSalva(req) {
   });
   if (l.length) PropertiesService.getScriptProperties().setProperty('LUCI_LOCALI', JSON.stringify(l));
   return { ok: true, salvate: l.length };
+}
+
+// ---------------- Shelly Cloud (comando da fuori casa) ----------------
+// Chiave e server da app Shelly → Impostazioni utente → Chiave di autorizzazione cloud. Restano qui, non sui telefoni.
+function shConf() {
+  var p = PropertiesService.getScriptProperties();
+  var ids = {}; try { ids = JSON.parse(p.getProperty('SHELLY_IDS') || '{}'); } catch (e) { ids = {}; }
+  return { server: (p.getProperty('SHELLY_SERVER') || '').replace(/\/+$/, ''), auth: p.getProperty('SHELLY_AUTH') || '', ids: ids };
+}
+function shCloud(percorso, corpo, c) {
+  c = c || shConf();
+  if (!c.server || !c.auth) throw new Error('Shelly Cloud non collegato (app → ⚙ Modi → 🔥 Da fuori casa)');
+  var r = UrlFetchApp.fetch(c.server + percorso + '?auth_key=' + encodeURIComponent(c.auth),
+    { method: 'post', contentType: 'application/json', payload: JSON.stringify(corpo), muteHttpExceptions: true });
+  var cod = r.getResponseCode(), t = r.getContentText();
+  if (cod === 401 || cod === 403) throw new Error('Shelly Cloud: chiave non valida o server sbagliato');
+  if (cod === 429) throw new Error('Shelly Cloud: troppe richieste, riprova tra qualche secondo');
+  if (cod >= 300) throw new Error('Shelly Cloud risponde ' + cod + ': ' + t.slice(0, 160));
+  try { return t ? JSON.parse(t) : {}; } catch (e) { return {}; }
+}
+function shStato(id, c) {
+  var r = shCloud('/v2/devices/api/get', { ids: [id], select: ['status'] }, c);
+  var l = Array.isArray(r) ? r : (r.data && Array.isArray(r.data) ? r.data : []);
+  var d = l[0];
+  if (!d) throw new Error('Lo Shelly non è nel cloud: in app Shelly controlla che sia nel tuo account e che Cloud sia attivo');
+  if (d.online === false || d.online === 0) throw new Error('Lo Shelly risulta offline nel cloud');
+  var s = (d.status || {})['switch:0'] || {};
+  return { output: !!s.output, timer_started_at: s.timer_started_at || 0, timer_duration: s.timer_duration || 0, cloud: true };
+}
+function shId(nome, c) {
+  var id = (c.ids || {})[nome];
+  if (!id) throw new Error('Manca l\'identificativo dello Shelly «' + nome + '»: ricollega Shelly Cloud dall\'app quando sei sul Wi-Fi di casa');
+  return id;
+}
+function shellyCloudImposta(req) {
+  var p = PropertiesService.getScriptProperties(), c = shConf();
+  if (req.togli) { ['SHELLY_SERVER', 'SHELLY_AUTH', 'SHELLY_IDS'].forEach(function (k) { p.deleteProperty(k); }); return { ok: true, collegato: false }; }
+  var server = String(req.server || c.server || '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/shelly-\d+-[a-z]+\.shelly\.cloud$/.test(server)) throw new Error('Server non valido: deve essere tipo https://shelly-123-eu.shelly.cloud');
+  var nuova = { server: server, auth: String(req.auth || c.auth || '').trim(), ids: c.ids || {} };
+  if (!nuova.auth) throw new Error('Manca la chiave di autorizzazione');
+  Object.keys(req.ids || {}).forEach(function (k) { var v = String(req.ids[k] || '').toLowerCase().replace(/[^0-9a-z]/g, ''); if (v) nuova.ids[k] = v; });
+  var stato = null;
+  if (nuova.ids.caldaia) stato = shStato(nuova.ids.caldaia, nuova); // prova chiave, server e caldaia
+  else shCloud('/v2/devices/api/get', { ids: [], select: ['status'] }, nuova);
+  p.setProperty('SHELLY_SERVER', nuova.server); p.setProperty('SHELLY_AUTH', nuova.auth); p.setProperty('SHELLY_IDS', JSON.stringify(nuova.ids));
+  return { ok: true, collegato: true, dispositivi: Object.keys(nuova.ids), stato: stato };
+}
+function shellyCloudInfo() { var c = shConf(); return { ok: true, collegato: !!(c.server && c.auth), server: c.server, dispositivi: Object.keys(c.ids) }; }
+function shellyCloudStato(req) { var c = shConf(); return { ok: true, stato: shStato(shId(req.disp || 'caldaia', c), c) }; }
+function shellyCloud(req) {
+  var c = shConf(), id = shId(req.disp || 'caldaia', c), on = !!req.on, sec = Math.max(0, Math.min(6 * 3600, +req.sec || 0));
+  var corpo = { id: id, channel: 0, on: on };
+  if (on && sec) corpo.toggle_after = sec;
+  try { shCloud('/v2/devices/api/set/switch', corpo, c); }
+  catch (e) {
+    if (!corpo.toggle_after || !/ 400/.test(e.message)) throw e;
+    delete corpo.toggle_after; shCloud('/v2/devices/api/set/switch', corpo, c); // senza timer resta l'Auto off dello Shelly
+  }
+  Utilities.sleep(1500);
+  var st; try { st = shStato(id, c); } catch (e) { st = { output: on, cloud: true }; }
+  return { ok: true, stato: st };
 }
 
 // ---------------- Spotify (servizio online, per la sveglia) ----------------

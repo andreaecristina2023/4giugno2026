@@ -168,6 +168,8 @@ var Native = (function () {
     turnoAuto: function (conf) { return AudioPl ? AudioPl.turnoAuto(conf) : soloApp(); },
     // sveglie che seguono il turnario: { attive, eventi: [ { t: ms, nome } ] }
     sveglieTurno: function (conf) { return AudioPl ? AudioPl.sveglieTurno(conf) : soloApp(); },
+    // indirizzo e chiave dello script per il widget (comandi da fuori casa)
+    salvaScript: function (o) { return Prefs ? Prefs.set({ key: 'scriptCasa', value: JSON.stringify(o || {}) }).catch(function () {}) : Promise.resolve(); },
     salvaRisc: function (o) {
       if (!Prefs) return Promise.resolve();
       return Promise.all([Prefs.set({ key: 'caldaiaIp', value: o.ip }), Prefs.set({ key: 'caldaiaAccesa', value: String(o.accesa) }), Prefs.set({ key: 'caldaiaFine', value: String(o.fine) })])

@@ -1981,6 +1981,10 @@
   function ipCaldaia() { return leggiLocale('aec.caldaiaIp', '192.168.1.198'); }
   function testoRisc(st) {
     if (!st || st.output === undefined) return 'Non risponde (sei sul Wi-Fi di casa?)';
+    var fuori = st.cloud ? ' (da fuori casa)' : '';
+    return testoRiscBase(st) + fuori;
+  }
+  function testoRiscBase(st) {
     if (!st.output) return 'Spento · comanda il termostato';
     if (st.timer_started_at && st.timer_duration) {
       var resto = Math.max(0, Math.round((st.timer_started_at + st.timer_duration - Date.now() / 1000) / 60));
@@ -1988,7 +1992,16 @@
     }
     return '🔥 Acceso';
   }
-  function statoRiscaldamento() { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0').then(salvaStatoRisc).then(testoRisc).catch(function (e) { return e.message || 'Non risponde'; }); }
+  // in casa parla direttamente con lo Shelly; se non risponde passa dallo Shelly Cloud tramite lo script
+  function rpcCaldaia(m) { return Native.isApp ? Native.luci.locale.rpc(ipCaldaia(), m) : Promise.reject(new Error('solo app')); }
+  function dalCloud() { return function (r) { return Object.assign(r.stato || {}, { cloud: true }); }; }
+  function statoRiscaldamentoGrezzo() {
+    return rpcCaldaia('Switch.GetStatus?id=0').catch(function (e) {
+      if (!Store.configurato()) throw e;
+      return Store.chiama('shelly_cloud_stato', { disp: 'caldaia' }).then(dalCloud());
+    });
+  }
+  function statoRiscaldamento() { return statoRiscaldamentoGrezzo().then(salvaStatoRisc).then(testoRisc).catch(function (e) { return e.message || 'Non risponde'; }); }
   function salvaStatoRisc(st) {
     if (!st) return st;
     var fine = st.output && st.timer_started_at && st.timer_duration ? Math.round((st.timer_started_at + st.timer_duration) * 1000) : 0;
@@ -1997,11 +2010,57 @@
   }
   function comandoRiscaldamento(sec) {
     var m = sec ? 'Switch.Set?id=0&on=true&toggle_after=' + sec : 'Switch.Set?id=0&on=false';
-    return Native.luci.locale.rpc(ipCaldaia(), m).then(function () { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0'); }).then(salvaStatoRisc).then(testoRisc);
+    return rpcCaldaia(m).then(function () { return rpcCaldaia('Switch.GetStatus?id=0'); }, function (e) {
+      if (!Store.configurato()) throw e;
+      return Store.chiama('shelly_cloud', { disp: 'caldaia', on: sec > 0, sec: sec }).then(dalCloud());
+    }).then(salvaStatoRisc).then(testoRisc);
+  }
+  function macShelly(ip) {
+    if (!ip || !Native.isApp) return Promise.resolve('');
+    return Native.luci.locale.rpc(ip, 'Shelly.GetDeviceInfo').then(function (i) { return String(i.mac || '').toLowerCase(); }).catch(function () { return ''; });
+  }
+  function impostaShellyCloud() {
+    if (!Store.configurato()) { toast('Collega prima il foglio di casa (Altro)'); return; }
+    foglio.classList.remove('visore');
+    foglio.innerHTML = '<form method="dialog" id="form-shcloud"><div class="maniglia"></div><h3 id="foglio-titolo">☁️ Shelly da fuori casa</h3><div class="campi">' +
+      '<p class="testo-muto" id="shc-stato">Controllo…</p>' +
+      '<p class="testo-muto">Nell\'app <b>Shelly Smart Control</b>: <b>Impostazioni utente → Chiave di autorizzazione cloud</b>. Copia il <b>server</b> e la <b>chiave</b>. Restano nello script del foglio di casa, non sui telefoni: anche l\'altro telefono comanda la caldaia senza chiavi.</p>' +
+      '<label class="campo">Server<input type="url" name="server" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://shelly-123-eu.shelly.cloud"></label>' +
+      '<label class="campo">Chiave di autorizzazione<input type="password" name="auth" autocomplete="off" placeholder=""></label>' +
+      '<p class="testo-muto">La prima volta fallo <b>sul Wi-Fi di casa</b>: A&amp;C legge dagli Shelly (caldaia e striscia) il loro identificativo.</p>' +
+      '<div class="azioni"><button class="btn" type="submit">Collega e prova</button><button class="btn secondario" type="button" data-chiudi>Annulla</button><button class="btn pericolo" type="button" data-shc-togli style="margin-left:auto">Scollega</button></div></div></form>';
+    var f = $('#form-shcloud', foglio);
+    $('[data-chiudi]', f).onclick = function () { foglio.close(); };
+    Store.chiama('shelly_cloud_info').then(function (r) {
+      $('#shc-stato', f).textContent = r.collegato ? '✅ Collegato (' + (r.dispositivi.join(', ') || 'nessuno Shelly') + '). Lascia la chiave vuota per non cambiarla.' : 'Non collegato.';
+      if (r.server) f.server.value = r.server;
+      if (r.collegato) f.auth.placeholder = '•••• (già inserita)';
+    }).catch(function (e) { $('#shc-stato', f).textContent = e.message; });
+    $('[data-shc-togli]', f).onclick = function () { Store.chiama('shelly_cloud_imposta', { togli: true }).then(function () { foglio.close(); toast('Shelly Cloud scollegato'); }).catch(function (e) { toast(e.message); }); };
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var btn = $('[type=submit]', f); btn.disabled = true; toast('Leggo gli Shelly e provo il cloud…');
+      Native.luci.locale.shellyStato().then(function (sh) {
+        return Promise.all([macShelly(ipCaldaia()), macShelly(sh.ip)]);
+      }).then(function (m) {
+        var ids = {}; if (m[0]) ids.caldaia = m[0]; if (m[1]) ids.striscia = m[1];
+        var req = { server: f.server.value.trim(), ids: ids };
+        if (f.auth.value.trim()) req.auth = f.auth.value.trim();
+        return Store.chiama('shelly_cloud_imposta', req);
+      }).then(function (r) {
+        foglio.close();
+        toast(r.dispositivi.indexOf('caldaia') >= 0 ? '☁️ Collegato: caldaia ' + (r.stato && r.stato.output ? 'accesa' : 'spenta') : '☁️ Chiave salvata, ma manca la caldaia: riprova dal Wi-Fi di casa');
+      }).catch(function (e) { btn.disabled = false; toast(e.message); });
+    };
+    if (!foglio.open) foglio.showModal();
   }
   function isAndrea() { return /^andrea/i.test(String(Store.conf().chi || '').trim()); }
   function dnsHost() { return leggiLocale('aec.dnsHost', ''); }
-  function datiWidgetComandi() { if (Native.isApp) Native.audio.salvaWidget({ modi: modi(), andrea: isAndrea(), dnsHost: dnsHost() }); }
+  function datiWidgetComandi() {
+    if (!Native.isApp) return;
+    Native.audio.salvaWidget({ modi: modi(), andrea: isAndrea(), dnsHost: dnsHost() });
+    var c = Store.conf(); if (Store.configurato()) Native.audio.salvaScript({ url: c.url, chiave: c.chiave, chi: c.chi || '' });
+  }
   function modoAttivo() { var id = leggiLocale('aec.modoAttivo', null); return modi().filter(function (m) { return m.id === id; })[0] || null; }
   function descriviModo(m) {
     var p = m.suoneria ? [SUONERIE[m.suoneria]] : [];
@@ -2115,7 +2174,7 @@
       '<span class="tipi due-tasti" role="group" aria-label="Rotazione schermo"><button type="button" data-rot="auto" style="--c:var(--ardesia)">Automatica</button><button type="button" data-rot="bloccata" style="--c:var(--ardesia)">Bloccata</button></span></div>' +
       '<div class="rotazione-rapida"><span><b>💡 Luci</b><span class="testo-muto">Tuya / Smart Life</span></span><a class="btn piccolo" href="#luci" data-vai-luci>Apri</a></div>' +
       (Native.isApp ? '<div class="rotazione-rapida"><span><b>📺 TV</b><span class="testo-muto">Telecomando LG</span></span><a class="btn piccolo" href="#tv" data-vai-luci>Apri</a></div>' : '') +
-      (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div>' : '') +
+      (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div><div class="azioni"><button class="btn secondario" type="button" data-risc-cloud>☁️ Da fuori casa</button></div>' : '') +
       '<div class="rotazione-rapida"><span><b>⏰ Sveglie</b><span class="testo-muto">' + esc(riassuntoSveglie()) + '</span></span><button type="button" class="btn piccolo" data-sveglie>Imposta</button></div>' +
       (isAndrea() ? (function () {
         var ta = turnoAuto(), opz = function (sel, extra) { return extra + lista.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.icona + ' ' + m.nome) + '</option>'; }).join(''); };
@@ -2147,6 +2206,7 @@
     Native.audio.stato().then(function (st) { segnaRot(st.rotazione); segnaRete(st); if (st.dnsHost && !dnsHost() && $('[name=dnshost]', f)) $('[name=dnshost]', f).value = st.dnsHost; }).catch(function () { segnaRot(''); });
     $('[data-sveglie]', f).onclick = function () { apriSveglie(); };
     f.querySelectorAll('[data-vai-luci]').forEach(function (vl) { vl.onclick = function () { foglio.close(); }; });
+    var rcl = $('[data-risc-cloud]', f); if (rcl) rcl.onclick = impostaShellyCloud;
     if ($('#risc-stato', f)) {
       statoRiscaldamento().then(function (t) { var el = $('#risc-stato', f); if (el) el.textContent = t; });
       f.querySelectorAll('[data-risc]').forEach(function (b) { b.onclick = function () {
