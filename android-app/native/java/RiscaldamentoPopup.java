@@ -108,7 +108,56 @@ public class RiscaldamentoPopup extends Activity {
         riga.addView(tasto("Spegni", false, 0), peso());
         scheda.addView(riga);
 
+        // termostato (gira nello script del foglio con il sensore Shelly H&T)
+        if (ScriptCasa.attivo(this)) {
+            termo = new TextView(this);
+            termo.setTextSize(14); termo.setTextColor(muschio); termo.setPadding(0, dp(14), 0, dp(8));
+            scheda.addView(termo);
+            LinearLayout r2 = new LinearLayout(this);
+            r2.setOrientation(LinearLayout.HORIZONTAL);
+            r2.addView(tastoTermo("−", -0.5), peso());
+            autoTasto = tastoTermo("Auto", 0);
+            r2.addView(autoTasto, peso());
+            r2.addView(tastoTermo("+", 0.5), peso());
+            scheda.addView(r2);
+            mostraTermo(TermostatoWidget.dati(this));
+            new Thread(() -> { try { JSONObject t = TermostatoWidget.aggiorna(getApplicationContext(), false); ui.post(() -> mostraTermo(t)); } catch (Exception e) { ui.post(() -> termo.setText("🌡 " + e.getMessage())); } }).start();
+        }
+
         new Thread(() -> { try { aggiorna(getApplicationContext()); } catch (Exception e) { ui.post(() -> stato.setText(e.getMessage())); return; } ui.post(() -> { stato.setText(testo(this)); ComandiWidget.aggiornaTutti(getApplicationContext()); }); }).start();
+    }
+
+    TextView termo, autoTasto;
+
+    void mostraTermo(JSONObject t) {
+        if (termo == null || t == null) return;
+        JSONObject u = t.optJSONObject("ultimo"), sonda = u != null ? u.optJSONObject("sonda") : null;
+        String casa = sonda != null ? "🌡 In casa " + TermostatoWidget.gradi(sonda.optDouble("t")) + (sonda.isNull("h") ? "" : " · " + sonda.optInt("h") + "%") : "🌡 Sensore: nessun dato";
+        termo.setText(casa + "\n" + TermostatoWidget.riassunto(t));
+        boolean on = t.optBoolean("attivo");
+        autoTasto.setText(on ? "Auto ✓" : "Auto");
+        autoTasto.setTextColor(on ? Color.WHITE : inchiostro);
+        autoTasto.setBackground(sfondo(on ? sangiovese : carta, 16, on ? 0 : confine));
+    }
+
+    TextView tastoTermo(String testo, double delta) {
+        TextView b = new TextView(this);
+        b.setText(testo); b.setGravity(Gravity.CENTER); b.setTextSize(delta == 0 ? 16 : 22); b.setTypeface(b.getTypeface(), android.graphics.Typeface.BOLD);
+        b.setTextColor(inchiostro); b.setBackground(sfondo(carta, 16, confine));
+        b.setOnClickListener(v -> {
+            final Context app = getApplicationContext();
+            JSONObject req = new JSONObject();
+            try {
+                if (delta == 0) req.put("attivo", !TermostatoWidget.dati(app).optBoolean("attivo"));
+                else { if (!TermostatoWidget.dati(app).optBoolean("attivo")) { termo.setText("Accendi prima Auto"); return; } req.put("delta", delta); }
+            } catch (Exception ignored) { }
+            termo.setText("…");
+            new Thread(() -> {
+                try { JSONObject t = TermostatoWidget.imposta(app, req); ui.post(() -> { mostraTermo(t); stato.setText(testo(app)); ComandiWidget.aggiornaTutti(app); }); }
+                catch (Exception e) { ui.post(() -> termo.setText(e.getMessage())); }
+            }).start();
+        });
+        return b;
     }
 
     LinearLayout.LayoutParams peso() { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(54), 1); lp.setMargins(dp(3), 0, dp(3), 0); return lp; }

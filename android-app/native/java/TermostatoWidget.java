@@ -1,0 +1,109 @@
+package it.andreaecristina.casa;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.widget.RemoteViews;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+/**
+ * Widget "A&C Termostato": temperatura del sensore Shelly H&T e temperatura voluta; − e + la cambiano fino al prossimo
+ * cambio di fascia. Il termostato gira nello script del foglio (termo_*), qui c'è solo l'ultima risposta (CapacitorStorage "termo").
+ */
+public class TermostatoWidget extends AppWidgetProvider {
+
+    static final String AZIONE = "it.andreaecristina.casa.TERMO";
+
+    static JSONObject dati(Context c) {
+        try { return new JSONObject(c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("termo", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+    static void salva(Context c, JSONObject t) {
+        if (t == null) return;
+        android.content.SharedPreferences.Editor e = c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).edit().putString("termo", t.toString());
+        JSONObject u = t.optJSONObject("ultimo"); // stato della caldaia visto dal termostato: vale anche per il tasto 🔥
+        if (u != null && u.has("acceso") && u.optString("errore").isEmpty()) e.putString("caldaiaAccesa", String.valueOf(u.optBoolean("acceso"))).putString("caldaiaFine", String.valueOf(u.optLong("fine")));
+        e.apply();
+    }
+
+    /** Rilegge dallo script (in un thread). */
+    static JSONObject aggiorna(Context c, boolean giro) throws Exception {
+        JSONObject r = ScriptCasa.chiama(c, new JSONObject().put("azione", "termo_stato").put("aggiorna", giro));
+        salva(c, r.optJSONObject("termo"));
+        return r.optJSONObject("termo");
+    }
+    static JSONObject imposta(Context c, JSONObject req) throws Exception {
+        JSONObject r = ScriptCasa.chiama(c, req.put("azione", "termo_imposta"));
+        salva(c, r.optJSONObject("termo"));
+        return r.optJSONObject("termo");
+    }
+
+    static String gradi(double t) { return (t == Math.rint(t) ? String.valueOf((int) t) : String.format(java.util.Locale.ITALY, "%.1f", t)) + "°"; }
+
+    /** Riga breve per widget e finestrella. */
+    static String riassunto(JSONObject t) {
+        if (t == null || !t.has("attivo")) return "Tocca per impostare";
+        JSONObject u = t.optJSONObject("ultimo"), ob = t.optJSONObject("obiettivo");
+        boolean caldo = u != null && u.optBoolean("acceso");
+        if (!t.optBoolean("attivo")) return (caldo ? "🔥 " : "") + "Termostato spento";
+        String s = (caldo ? "🔥 " : "") + "voluti " + (ob != null ? gradi(ob.optDouble("t")) : "--");
+        if (ob != null && ob.optBoolean("manuale")) s += " ✋";
+        if (u != null && !u.optString("errore").isEmpty()) s = "⚠️ " + u.optString("errore");
+        return s;
+    }
+
+    @Override
+    public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        for (int id : ids) disegna(context, manager, id);
+        if (!ScriptCasa.attivo(context)) return;
+        final PendingResult pr = goAsync();
+        final Context app = context.getApplicationContext();
+        new Thread(() -> { try { aggiorna(app, false); disegnaTutti(app); } catch (Exception ignored) { } finally { pr.finish(); } }).start();
+    }
+
+    static void disegnaTutti(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        for (int id : m.getAppWidgetIds(new ComponentName(c, TermostatoWidget.class))) disegna(c, m, id);
+    }
+
+    private static PendingIntent tasto(Context c, int codice, double delta) {
+        Intent i = new Intent(c, TermostatoWidget.class).setAction(AZIONE).putExtra("delta", delta);
+        return PendingIntent.getBroadcast(c, 140 + codice, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void disegna(Context c, AppWidgetManager manager, int widgetId) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_termostato);
+        JSONObject t = dati(c), u = t.optJSONObject("ultimo"), sonda = u != null ? u.optJSONObject("sonda") : null;
+        v.setTextViewText(R.id.t_temp, "🌡 " + (sonda != null ? gradi(sonda.optDouble("t")) + (sonda.isNull("h") ? "" : "  " + sonda.optInt("h") + "%") : "--°"));
+        v.setTextViewText(R.id.t_info, riassunto(t));
+        boolean caldo = u != null && u.optBoolean("acceso");
+        v.setInt(R.id.t_centro, "setBackgroundResource", caldo ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
+        Intent ri = new Intent(c, RiscaldamentoPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        v.setOnClickPendingIntent(R.id.t_centro, PendingIntent.getActivity(c, 140, ri, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        v.setOnClickPendingIntent(R.id.t_meno, tasto(c, 1, -0.5));
+        v.setOnClickPendingIntent(R.id.t_piu, tasto(c, 2, 0.5));
+        manager.updateAppWidget(widgetId, v);
+    }
+
+    @Override
+    public void onReceive(Context c, Intent intent) {
+        super.onReceive(c, intent);
+        if (!AZIONE.equals(intent.getAction())) return;
+        final double delta = intent.getDoubleExtra("delta", 0);
+        final Context app = c.getApplicationContext();
+        JSONObject t = dati(app);
+        if (!t.optBoolean("attivo")) { Toast.makeText(c, "Accendi il termostato dalla finestrella (tocca al centro)", Toast.LENGTH_LONG).show(); return; }
+        // subito il numero nuovo nel widget, poi lo script
+        try { JSONObject ob = t.optJSONObject("obiettivo"); if (ob != null) { ob.put("t", ob.optDouble("t") + delta).put("manuale", true); salva(app, t); disegnaTutti(app); } } catch (Exception ignored) { }
+        final PendingResult pr = goAsync();
+        new Thread(() -> {
+            try { imposta(app, new JSONObject().put("delta", delta)); }
+            catch (Exception e) { LuciWidget.avviso(app, e.getMessage()); try { aggiorna(app, false); } catch (Exception ignored) { } }
+            finally { new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { disegnaTutti(app); ComandiWidget.aggiornaTutti(app); }); pr.finish(); }
+        }).start();
+    }
+}

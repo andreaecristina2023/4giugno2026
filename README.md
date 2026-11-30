@@ -100,7 +100,7 @@ Permessi che Android chiede la prima volta (l'app apre da sola la pagina giusta)
   `adb shell pm grant it.andreaecristina.casa android.permission.WRITE_SECURE_SETTINGS`
   (il permesso resta anche dopo gli aggiornamenti dell'app, si perde solo disinstallandola).
 
-**Widget "A&C Comandi"** (tieni premuto sulla home → Widget → A&C): sopra una barra compatta con il modo attivo e ▾ — un tocco apre sopra la home l'**elenco a comparsa** dei modi (icona e nome); sotto otto tasti su quattro colonne e due righe: **Rotazione**, **⏰ Sveglie** (apre l'Orologio), **VPN** (solo sul telefono di Andrea, altrove lo spazio resta vuoto), **DNS** (colorato quando è disattivato o in pausa per la VPN; sull'altro telefono serve lo stesso permesso dato con adb) / **💡 Luce**, **🎨 Colori** (luci), **📺 TV** (telecomando compatto a comparsa: accendi/spegni, muto, sorgente, Home, volume, canali, frecce e OK, Indietro, Esci) e **🟢 Accendi / 🔴 Spegni TV** (mostra cosa farà: verde se la TV è spenta, rosso se è accesa) la TV. Se il widget c'era già, allargalo a 4×3.
+**Widget "A&C Comandi"** (tieni premuto sulla home → Widget → A&C): sopra una barra compatta con il modo attivo e ▾ — un tocco apre sopra la home l'**elenco a comparsa** dei modi (icona e nome); sotto otto tasti su quattro colonne e due righe: **Rotazione**, **⏰ Sveglie** (apre l'Orologio), **VPN** (solo sul telefono di Andrea, altrove lo spazio resta vuoto), **DNS** (colorato quando è disattivato o in pausa per la VPN; sull'altro telefono serve lo stesso permesso dato con adb) / **💡 Luce**, **🎨 Colori** (luci), **📺 TV** (telecomando compatto a comparsa: accendi/spegni, muto, sorgente, Home, volume, canali, frecce e OK, Indietro, Esci) e **🔥 Caldaia** (finestrella 1 h / 2 h / Spegni e termostato Auto, −, +; colorato con l'ora di fine quando la caldaia è accesa). Se il widget c'era già, allargalo a 4×3.
 
 ## Monitora prezzi dei voli
 
@@ -142,7 +142,9 @@ La prova gratuita di Tuya (servizio IoT Core) dura un mese e va **rinnovata**: C
 
 ## 🔥 Riscaldamento (Shelly 1 Gen3, solo app)
 
-Shelly 1 Gen3 in parallelo al termostato TH400: contatto pulito **I–O** sui morsetti **TA** della caldaia, alimentazione L/N a 230 V, **senza** ponticello L→I, SW libero; nell'app Shelly Auto off 2 h e stato all'accensione spento. In A&C, dal tasto dei modi → **🔥 Riscaldamento**: **1 h**, **2 h** (la caldaia parte anche se il termostato non chiede calore, poi lo Shelly si spegne da solo) e **Spegni** (torna a comandare il termostato), con lo stato e i minuti che mancano. IP predefinito 192.168.1.198 (chiave locale `aec.caldaiaIp`); API locale Shelly `Switch.Set?toggle_after=…`. Funziona sul Wi-Fi di casa; da fuori passerà dal cloud Shelly.
+Shelly 1 Gen3 in parallelo al termostato TH400: contatto pulito **I–O** sui morsetti **TA** della caldaia, alimentazione L/N a 230 V, **senza** ponticello L→I, SW libero; nell'app Shelly Auto off 2 h e stato all'accensione spento. In A&C, dal tasto dei modi → **🔥 Riscaldamento**: **1 h**, **2 h** (la caldaia parte anche se il termostato non chiede calore, poi lo Shelly si spegne da solo) e **Spegni** (torna a comandare il termostato), con lo stato e i minuti che mancano. IP predefinito 192.168.1.198 (chiave locale `aec.caldaiaIp`); API locale Shelly `Switch.Set?toggle_after=…`. Sul Wi-Fi di casa parla direttamente con lo Shelly; se non risponde passa dallo **Shelly Cloud** tramite lo script (🔥 → **☁️ Da fuori casa**: server e chiave da app Shelly → Impostazioni utente → Chiave di autorizzazione cloud, la prima volta dal Wi-Fi di casa per leggere gli identificativi; restano nelle proprietà dello script `SHELLY_SERVER`, `SHELLY_AUTH`, `SHELLY_IDS`, mai sul telefono).
+
+**🌡 Termostato** (🔥 → 🌡 Termostato, sensore Shelly H&T Gen3): gira nello script (trigger `termoGiro` ogni 5 minuti, anche a telefoni spenti) e legge temperatura e caldaia dallo Shelly Cloud. Temperatura comfort nelle fasce (es. 06:30-08:30, 17:00-23:00, tutti i giorni) e ridotta fuori; isteresi ±0,3°. Accende sempre con spegnimento automatico dopo 15 minuti, rinnovato a ogni giro: se lo script si ferma, la caldaia si spegne da sola. − / + cambiano la temperatura fino al prossimo cambio di fascia («Torna al programma» annulla). 1 h / 2 h restano «forza acceso» e il termostato non li interrompe. Senza dati dal sensore per 3 ore il termostato non accende. Il TH400 resta in parallelo: tenerlo basso (es. 16°) come antigelo. Proprietà dello script: `TERMO`.
 
 ## 📺 TV (telecomando LG, solo app)
 
@@ -160,9 +162,11 @@ Ripeti e avviso hanno le unità di misura: minuti, ore, giorni, settimane, mesi,
 
 ## 3. Promemoria
 
-**App Android** — le notifiche vere: la sera prima dei ritiri all'ora scelta (predefinita 20:00), i pagamenti 2 giorni prima e il giorno stesso alle 9, gli appuntamenti con l'anticipo scelto. L'app programma i prossimi 21 giorni ogni volta che la apri o che cambia qualcosa, quindi aprila almeno ogni tanto. Ci sono due **widget**: tieni premuto sulla home → Widget → A&C.
+**App Android** — le notifiche vere: la sera prima dei ritiri all'ora scelta (predefinita 20:00), i pagamenti 2 giorni prima e il giorno stesso alle 9, gli appuntamenti con l'anticipo scelto. L'app programma i prossimi 21 giorni ogni volta che la apri o che cambia qualcosa, quindi aprila almeno ogni tanto. Widget: tieni premuto sulla home → Widget → A&C.
 - **A&C**: prossime cose da fare (bidoni, pagamenti, appuntamenti).
 - **A&C Rifiuti**: sfondo grigio semitrasparente; "Stasera fuori" sopra i bidoni colorati, a destra un elmetto con i turni VVF del giorno (calcolati nel widget, anche ad app chiusa).
+- **A&C Luce** (2×1): solo la luce scelta (★ o l'ultima toccata nei colori): tocco = accendi/spegni, 🎨 = colori.
+- **A&C Termostato** (3×1): temperatura e umidità di casa (Shelly H&T), temperatura voluta e 🔥 quando scalda; − e + di mezzo grado; tocco al centro = finestrella caldaia e termostato.
 - **A&C Foto**: 12 foto a caso dall'album che cambiano da sole ogni 7 secondi; la scelta si rinnova ogni giorno e dopo ogni caricamento. È dichiarato anche per la schermata di blocco, ma Android lo permette solo su alcuni telefoni: sui Samsung la schermata di blocco accetta solo widget approvati da Samsung (o tramite Good Lock). La notifica delle 20 compare comunque sulla schermata di blocco.
 
 **Bot Telegram** (facoltativo, funziona anche ad app chiusa e per tutti e due):

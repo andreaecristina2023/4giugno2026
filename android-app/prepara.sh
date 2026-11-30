@@ -59,6 +59,18 @@ if 'CasaWidget' not in s:
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_comandi_info" />
         </receiver>
+        <receiver android:name=".LuceWidget" android:exported="false" android:label="A&amp;C Luce">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_luce_info" />
+        </receiver>
+        <receiver android:name=".TermostatoWidget" android:exported="false" android:label="A&amp;C Termostato">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_termostato_info" />
+        </receiver>
         <receiver android:name=".TurnoAuto" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

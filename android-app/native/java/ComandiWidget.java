@@ -37,9 +37,11 @@ public class ComandiWidget extends AppWidgetProvider {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, ComandiWidget.class));
         for (int id : ids) disegna(context, manager, id);
+        LuceWidget.disegnaTutti(context);
+        TermostatoWidget.disegnaTutti(context);
     }
 
-    private static PendingIntent comando(Context c, int codice, String cmd, String id) {
+    static PendingIntent comando(Context c, int codice, String cmd, String id) {
         Intent i = new Intent(c, ComandiWidget.class);
         i.setAction(AZIONE);
         i.putExtra("cmd", cmd);

@@ -170,6 +170,10 @@ var Native = (function () {
     sveglieTurno: function (conf) { return AudioPl ? AudioPl.sveglieTurno(conf) : soloApp(); },
     // indirizzo e chiave dello script per il widget (comandi da fuori casa)
     salvaScript: function (o) { return Prefs ? Prefs.set({ key: 'scriptCasa', value: JSON.stringify(o || {}) }).catch(function () {}) : Promise.resolve(); },
+    salvaTermo: function (t) {
+      if (!Prefs || !t) return Promise.resolve();
+      return Prefs.set({ key: 'termo', value: JSON.stringify(t) }).then(function () { return AudioPl && AudioPl.aggiornaWidget ? AudioPl.aggiornaWidget() : null; }).catch(function () {});
+    },
     salvaRisc: function (o) {
       if (!Prefs) return Promise.resolve();
       return Promise.all([Prefs.set({ key: 'caldaiaIp', value: o.ip }), Prefs.set({ key: 'caldaiaAccesa', value: String(o.accesa) }), Prefs.set({ key: 'caldaiaFine', value: String(o.fine) })])

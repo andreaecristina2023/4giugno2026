@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget "A&C Luce": tocco = accendi/spegni la luce scelta (★), a destra i colori. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/l_radice" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:background="@drawable/widget_rifiuti_sfondo" android:padding="5dp">
+    <LinearLayout android:id="@+id/l_luce" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+        android:orientation="horizontal" android:gravity="center" android:background="@drawable/widget_tasto" android:layout_marginEnd="3dp" android:paddingStart="6dp" android:paddingEnd="6dp">
+        <TextView android:id="@+id/l_icona" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="💡" android:textSize="24sp" android:paddingEnd="6dp" android:textColor="#FFFFFFFF" android:maxLines="1" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
+        <TextView android:id="@+id/l_nome" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Luce" android:textSize="13sp" android:textStyle="bold" android:ellipsize="end" android:textColor="#FFFFFFFF" android:maxLines="1" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/l_colori" android:layout_width="44dp" android:layout_height="match_parent"
+        android:gravity="center" android:background="@drawable/widget_tasto">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🎨" android:textSize="20sp" android:textColor="#FFFFFFFF" android:maxLines="1" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
+    </LinearLayout>
+</LinearLayout>

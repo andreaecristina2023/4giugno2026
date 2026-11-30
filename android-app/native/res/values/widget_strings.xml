@@ -3,5 +3,7 @@
     <string name="widget_descrizione">Bidoni di stasera, pagamenti e appuntamenti</string>
     <string name="widget_rifiuti_descrizione">Solo i bidoni da portare fuori, sfondo trasparente</string>
     <string name="widget_foto_descrizione">Foto a caso dal vostro album, cambiano da sole</string>
-    <string name="widget_comandi_descrizione">Modo audio, rotazione, sveglie, VPN, DNS, luce, colori e TV</string>
+    <string name="widget_comandi_descrizione">Modo audio, rotazione, sveglie, VPN, DNS, luce, colori, TV e caldaia</string>
+    <string name="widget_luce_descrizione">Una luce: tocco per accendere o spegnere, 🎨 per i colori</string>
+    <string name="widget_termostato_descrizione">Temperatura di casa e termostato: − e + cambiano la temperatura voluta</string>
 </resources>

@@ -2019,6 +2019,65 @@
     if (!ip || !Native.isApp) return Promise.resolve('');
     return Native.luci.locale.rpc(ip, 'Shelly.GetDeviceInfo').then(function (i) { return String(i.mac || '').toLowerCase(); }).catch(function () { return ''; });
   }
+  function gradi(t) { return t == null || isNaN(t) ? '--°' : (Math.round(t * 10) / 10).toLocaleString('it-IT') + '°'; }
+  function oraBreve(ms) { return ms ? new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''; }
+  function testoTermo(t) {
+    var u = t.ultimo || {}, ob = t.obiettivo || {}, s = u.sonda;
+    var righe = [s ? '🌡 In casa <b>' + gradi(s.t) + '</b>' + (s.h != null ? ' · ' + s.h + '%' : '') + (s.batteria != null ? ' · 🔋 ' + s.batteria + '%' : '') : '🌡 Sensore: nessun dato'];
+    if (t.attivo) righe.push('Voluti <b>' + gradi(ob.t) + '</b>' + (ob.manuale ? ' (a mano fino alle ' + oraBreve(ob.fino) + ')' : ob.fino ? ' fino alle ' + oraBreve(ob.fino) + (ob.comfort ? ' (comfort)' : ' (ridotta)') : ''));
+    else righe.push('Termostato spento: comanda il TH400');
+    righe.push(u.acceso ? '🔥 Caldaia accesa' + (u.azione === 'acceso a mano' ? ' a mano' : '') : 'Caldaia ferma');
+    if (u.errore) righe.push('⚠️ ' + esc(u.errore));
+    if (u.quando) righe.push('<span class="testo-muto">Ultimo controllo ' + oraBreve(u.quando) + (t.giro ? ', poi ogni 5 minuti' : '') + '</span>');
+    return righe.join('<br>');
+  }
+  function apriTermostato() {
+    if (!Store.configurato()) { toast('Collega prima il foglio di casa (Altro)'); return; }
+    foglio.classList.remove('visore');
+    foglio.innerHTML = '<form method="dialog" id="form-termo"><div class="maniglia"></div><h3 id="foglio-titolo">🌡 Termostato</h3><div class="campi">' +
+      '<p id="termo-stato">Leggo…</p>' +
+      '<div class="azioni"><button class="btn secondario" type="button" data-tdelta="-0.5">− 0,5°</button><button class="btn secondario" type="button" data-tdelta="0.5">+ 0,5°</button><button class="btn secondario" type="button" data-tmanuale>Torna al programma</button></div>' +
+      '<label class="spunta-vol"><input type="checkbox" name="attivo"> Termostato attivo (lo script accende la caldaia quando serve)</label>' +
+      '<label class="campo">Temperatura comfort (nelle fasce)<input type="number" name="comfort" min="5" max="28" step="0.5"></label>' +
+      '<label class="campo">Temperatura ridotta (fuori dalle fasce e di notte)<input type="number" name="ridotta" min="5" max="28" step="0.5"></label>' +
+      '<label class="campo">Fasce comfort<span class="aiuto">Tutti i giorni, es. 06:30-08:30, 17:00-23:00</span><input type="text" name="fasce" autocomplete="off"></label>' +
+      '<label class="campo">Isteresi (°)<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><input type="number" name="isteresi" min="0.1" max="2" step="0.1"></label>' +
+      '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
+      '<div class="azioni"><button class="btn secondario" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
+      '<p class="testo-muto">Il termostato gira nello script del foglio ogni 5 minuti, anche a telefoni spenti. Accende la caldaia con lo Shelly sempre per 15 minuti alla volta: se qualcosa si ferma, la caldaia si spegne da sola. Il TH400 resta in parallelo: tienilo basso (es. 16°) come sicurezza antigelo. I tasti 1 h / 2 h restano come «forza acceso»: il termostato non li interrompe.</p>' +
+      '<div class="azioni"><button class="btn" type="submit">Salva</button><button class="btn secondario" type="button" data-chiudi>Chiudi</button></div></div></form>';
+    var f = $('#form-termo', foglio), stato = $('#termo-stato', f);
+    $('[data-chiudi]', f).onclick = function () { foglio.close(); };
+    function mostra(t, campi) {
+      stato.innerHTML = testoTermo(t);
+      if (Native.isApp) Native.audio.salvaTermo(t);
+      if (!campi) return;
+      f.attivo.checked = !!t.attivo; f.comfort.value = t.comfort; f.ridotta.value = t.ridotta; f.fasce.value = t.fasce || ''; f.isteresi.value = t.isteresi;
+      if (t.sonda && !f.sonda.querySelector('option[value="' + t.sonda + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(t.sonda) + '">' + esc(t.sonda) + '</option>');
+      f.sonda.value = t.sonda || '';
+    }
+    function cerca(silenzio) {
+      return Store.chiama('termo_sonde').then(function (r) {
+        r.sonde.forEach(function (x) { if (!f.sonda.querySelector('option[value="' + x.id + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(x.id) + '">' + esc(x.nome) + ' · ' + gradi(x.t) + '</option>'); });
+        if (r.scelta) f.sonda.value = r.scelta;
+        if (!silenzio) toast(r.sonde.length ? r.sonde.length + (r.sonde.length === 1 ? ' sensore trovato' : ' sensori trovati') : 'Nessun sensore di temperatura nell\'account Shelly');
+      }).catch(function (e) { if (!silenzio) toast(e.message); });
+    }
+    Store.chiama('termo_stato', { aggiorna: true }).then(function (r) { mostra(r.termo, true); if (!r.termo.sonda) cerca(true); }).catch(function (e) { stato.textContent = e.message; });
+    $('[data-tcerca]', f).onclick = function () { cerca(false); };
+    function manda(req, msg) {
+      stato.textContent = '…';
+      return Store.chiama('termo_imposta', req).then(function (r) { mostra(r.termo, false); if (msg) toast(msg); return r; }).catch(function (e) { stato.textContent = e.message; toast(e.message); });
+    }
+    f.querySelectorAll('[data-tdelta]').forEach(function (b) { b.onclick = function () { manda({ delta: +b.dataset.tdelta }); }; });
+    $('[data-tmanuale]', f).onclick = function () { manda({ manuale: null }, 'Torna al programma'); };
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      manda({ attivo: f.attivo.checked, comfort: f.comfort.value, ridotta: f.ridotta.value, fasce: f.fasce.value, isteresi: f.isteresi.value, sonda: f.sonda.value },
+        f.attivo.checked ? '🌡 Termostato attivo' : 'Termostato spento');
+    };
+    if (!foglio.open) foglio.showModal();
+  }
   function impostaShellyCloud() {
     if (!Store.configurato()) { toast('Collega prima il foglio di casa (Altro)'); return; }
     foglio.classList.remove('visore');
@@ -2174,7 +2233,7 @@
       '<span class="tipi due-tasti" role="group" aria-label="Rotazione schermo"><button type="button" data-rot="auto" style="--c:var(--ardesia)">Automatica</button><button type="button" data-rot="bloccata" style="--c:var(--ardesia)">Bloccata</button></span></div>' +
       '<div class="rotazione-rapida"><span><b>💡 Luci</b><span class="testo-muto">Tuya / Smart Life</span></span><a class="btn piccolo" href="#luci" data-vai-luci>Apri</a></div>' +
       (Native.isApp ? '<div class="rotazione-rapida"><span><b>📺 TV</b><span class="testo-muto">Telecomando LG</span></span><a class="btn piccolo" href="#tv" data-vai-luci>Apri</a></div>' : '') +
-      (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div><div class="azioni"><button class="btn secondario" type="button" data-risc-cloud>☁️ Da fuori casa</button></div>' : '') +
+      (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div><div class="azioni"><button class="btn secondario" type="button" data-termo>🌡 Termostato</button><button class="btn secondario" type="button" data-risc-cloud>☁️ Da fuori casa</button></div>' : '') +
       '<div class="rotazione-rapida"><span><b>⏰ Sveglie</b><span class="testo-muto">' + esc(riassuntoSveglie()) + '</span></span><button type="button" class="btn piccolo" data-sveglie>Imposta</button></div>' +
       (isAndrea() ? (function () {
         var ta = turnoAuto(), opz = function (sel, extra) { return extra + lista.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.icona + ' ' + m.nome) + '</option>'; }).join(''); };
@@ -2207,6 +2266,7 @@
     $('[data-sveglie]', f).onclick = function () { apriSveglie(); };
     f.querySelectorAll('[data-vai-luci]').forEach(function (vl) { vl.onclick = function () { foglio.close(); }; });
     var rcl = $('[data-risc-cloud]', f); if (rcl) rcl.onclick = impostaShellyCloud;
+    var tmo = $('[data-termo]', f); if (tmo) tmo.onclick = apriTermostato;
     if ($('#risc-stato', f)) {
       statoRiscaldamento().then(function (t) { var el = $('#risc-stato', f); if (el) el.textContent = t; });
       f.querySelectorAll('[data-risc]').forEach(function (b) { b.onclick = function () {
