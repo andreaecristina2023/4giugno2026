@@ -1988,10 +1988,16 @@
     }
     return '🔥 Acceso';
   }
-  function statoRiscaldamento() { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0').then(testoRisc).catch(function (e) { return e.message || 'Non risponde'; }); }
+  function statoRiscaldamento() { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0').then(salvaStatoRisc).then(testoRisc).catch(function (e) { return e.message || 'Non risponde'; }); }
+  function salvaStatoRisc(st) {
+    if (!st) return st;
+    var fine = st.output && st.timer_started_at && st.timer_duration ? Math.round((st.timer_started_at + st.timer_duration) * 1000) : 0;
+    Native.audio.salvaRisc({ ip: ipCaldaia(), accesa: !!st.output, fine: fine });
+    return st;
+  }
   function comandoRiscaldamento(sec) {
     var m = sec ? 'Switch.Set?id=0&on=true&toggle_after=' + sec : 'Switch.Set?id=0&on=false';
-    return Native.luci.locale.rpc(ipCaldaia(), m).then(function () { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0'); }).then(testoRisc);
+    return Native.luci.locale.rpc(ipCaldaia(), m).then(function () { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0'); }).then(salvaStatoRisc).then(testoRisc);
   }
   function isAndrea() { return /^andrea/i.test(String(Store.conf().chi || '').trim()); }
   function dnsHost() { return leggiLocale('aec.dnsHost', ''); }

@@ -1,0 +1,116 @@
+package it.andreaecristina.casa;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+/** Finestrella del tasto 🔥 del widget: stato della caldaia e 1 h / 2 h / Spegni (Shelly in parallelo al termostato). */
+public class RiscaldamentoPopup extends Activity {
+
+    static String ip(Context c) { return c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("caldaiaIp", "192.168.1.198"); }
+
+    /** Legge lo stato dallo Shelly e lo salva per il widget. Da chiamare in un thread. */
+    static JSONObject aggiorna(Context c) throws Exception {
+        JSONObject st = Shelly.rpc(ip(c), "Switch.GetStatus?id=0");
+        long fine = 0;
+        if (st.optBoolean("output") && st.has("timer_started_at") && st.has("timer_duration"))
+            fine = Math.round((st.optDouble("timer_started_at") + st.optDouble("timer_duration")) * 1000);
+        c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).edit()
+            .putString("caldaiaAccesa", String.valueOf(st.optBoolean("output"))).putString("caldaiaFine", String.valueOf(fine)).apply();
+        return st;
+    }
+
+    // salvati come testo (Capacitor Preferences scrive solo stringhe)
+    static boolean accesa(Context c) { try { return "true".equals(c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("caldaiaAccesa", "false")); } catch (Exception e) { return false; } }
+    static long fine(Context c) { try { return Long.parseLong(c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("caldaiaFine", "0")); } catch (Exception e) { return 0; } }
+
+    static String testo(Context c) {
+        if (!accesa(c)) return "Spento · comanda il termostato";
+        long fine = fine(c);
+        if (fine <= 0) return "🔥 Acceso";
+        long min = Math.max(0, (fine - System.currentTimeMillis()) / 60000);
+        return "🔥 Acceso · ancora " + (min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min");
+    }
+
+    final Handler ui = new Handler(Looper.getMainLooper());
+    TextView stato;
+    int carta, inchiostro, muschio, confine, sangiovese;
+
+    private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
+    private GradientDrawable sfondo(int colore, float raggio, int bordo) {
+        GradientDrawable g = new GradientDrawable(); g.setColor(colore); g.setCornerRadius(dp(raggio)); if (bordo != 0) g.setStroke(dp(1), bordo); return g;
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        boolean scuro = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        carta = scuro ? Color.parseColor("#1C2520") : Color.parseColor("#F7F8F3");
+        inchiostro = scuro ? Color.parseColor("#E6EBE3") : Color.parseColor("#1E2B25");
+        muschio = scuro ? Color.parseColor("#9BA89E") : Color.parseColor("#59665D");
+        confine = scuro ? Color.parseColor("#2E3A33") : Color.parseColor("#D2D7CA");
+        sangiovese = Color.parseColor("#7A1F3D");
+        FrameLayout radice = new FrameLayout(this);
+        radice.setBackgroundColor(Color.parseColor("#73000000"));
+        radice.setOnClickListener(v -> finish());
+        LinearLayout scheda = new LinearLayout(this);
+        scheda.setOrientation(LinearLayout.VERTICAL);
+        scheda.setPadding(dp(16), dp(14), dp(16), dp(14));
+        scheda.setBackground(sfondo(carta, 24, 0));
+        scheda.setClickable(true);
+        radice.addView(scheda, new FrameLayout.LayoutParams(Math.min(dp(340), getResources().getDisplayMetrics().widthPixels - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        setContentView(radice);
+
+        TextView t = new TextView(this);
+        t.setText("🔥 Riscaldamento"); t.setTextSize(18); t.setTextColor(inchiostro); t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        scheda.addView(t);
+        stato = new TextView(this);
+        stato.setText(testo(this)); stato.setTextSize(14); stato.setTextColor(muschio); stato.setPadding(0, dp(4), 0, dp(10));
+        scheda.addView(stato);
+
+        LinearLayout riga = new LinearLayout(this);
+        riga.setOrientation(LinearLayout.HORIZONTAL);
+        riga.addView(tasto("1 h", true, 3600), peso());
+        riga.addView(tasto("2 h", true, 7200), peso());
+        riga.addView(tasto("Spegni", false, 0), peso());
+        scheda.addView(riga);
+
+        new Thread(() -> { try { aggiorna(getApplicationContext()); } catch (Exception e) { ui.post(() -> stato.setText(e.getMessage())); return; } ui.post(() -> stato.setText(testo(this))); }).start();
+    }
+
+    LinearLayout.LayoutParams peso() { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(54), 1); lp.setMargins(dp(3), 0, dp(3), 0); return lp; }
+
+    TextView tasto(String testo, boolean caldo, int sec) {
+        TextView b = new TextView(this);
+        b.setText(testo); b.setGravity(Gravity.CENTER); b.setTextSize(17); b.setTypeface(b.getTypeface(), android.graphics.Typeface.BOLD);
+        b.setTextColor(caldo ? Color.WHITE : inchiostro);
+        b.setBackground(sfondo(caldo ? sangiovese : carta, 16, caldo ? 0 : confine));
+        b.setOnClickListener(v -> {
+            stato.setText("…");
+            final Context app = getApplicationContext();
+            new Thread(() -> {
+                String msg;
+                try {
+                    Shelly.rpc(ip(app), sec > 0 ? "Switch.Set?id=0&on=true&toggle_after=" + sec : "Switch.Set?id=0&on=false");
+                    aggiorna(app);
+                    msg = testo(app);
+                } catch (Exception e) { msg = e.getMessage(); }
+                final String m = msg;
+                ui.post(() -> { stato.setText(m); ComandiWidget.aggiornaTutti(app); });
+            }).start();
+        });
+        return b;
+    }
+}

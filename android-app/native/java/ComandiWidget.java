@@ -26,10 +26,10 @@ public class ComandiWidget extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) disegna(context, manager, id);
         // ogni mezz'ora (e quando lo aggiungi) riallineo lo stato delle luci
-        if (LuciWidget.elenco(context).length() > 0 || !TvCasa.conf(context).optString("chiave").isEmpty()) {
+        {
             final PendingResult pr = goAsync();
             final Context app = context.getApplicationContext();
-            new Thread(() -> { try { LuciWidget.riallinea(app); TvCasa.verificaAccesa(app); } finally { pr.finish(); } }).start();
+            new Thread(() -> { try { LuciWidget.riallinea(app); TvCasa.verificaAccesa(app); try { RiscaldamentoPopup.aggiorna(app); aggiornaTutti(app); } catch (Exception ignored) { } } finally { pr.finish(); } }).start();
         }
     }
 
@@ -111,10 +111,15 @@ public class ComandiWidget extends AppWidgetProvider {
         boolean tvOk = !TvCasa.conf(c).optString("chiave").isEmpty();
         Intent tvi = tvOk ? new Intent(c, TvPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK) : apriApp;
         v.setOnClickPendingIntent(R.id.c_tv, PendingIntent.getActivity(c, 116, tvi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        v.setOnClickPendingIntent(R.id.c_tvon, tvOk ? comando(c, 15, "tvon", null) : piApp);
-        boolean tvAccesa = TvCasa.accesa(c);
-        v.setTextViewText(R.id.c_tvon_i, tvAccesa ? "🔴" : "🟢");
-        v.setTextViewText(R.id.c_tvon_t, tvAccesa ? "Spegni TV" : "Accendi TV");
+        // 🔥 riscaldamento (al posto di Accendi TV: la TV si accende dal telecomando a comparsa)
+        Intent ri = new Intent(c, RiscaldamentoPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        v.setOnClickPendingIntent(R.id.c_tvon, PendingIntent.getActivity(c, 117, ri, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        boolean caldo = RiscaldamentoPopup.accesa(c);
+        long fine = RiscaldamentoPopup.fine(c);
+        if (caldo && fine > 0 && fine < System.currentTimeMillis()) caldo = false; // il timer è già scaduto
+        v.setTextViewText(R.id.c_tvon_i, "🔥");
+        v.setTextViewText(R.id.c_tvon_t, caldo ? (fine > 0 ? "fino " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(new java.util.Date(fine)) : "Acceso") : "Caldaia");
+        v.setInt(R.id.c_tvon, "setBackgroundResource", caldo ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
 
         boolean andrea = conf.optBoolean("andrea", false);
         // VPN solo sul telefono di Andrea (altrove resta lo spazio vuoto); DNS per tutti
