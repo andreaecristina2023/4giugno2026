@@ -300,6 +300,13 @@ public class AudioModiPlugin extends Plugin {
             return new JSONObject().put("acceso", on);
         });
     }
+    /** Comando locale a uno Shelly qualsiasi (es. caldaia): metodo RPC come "Switch.Set?id=0&on=true&toggle_after=3600". */
+    @PluginMethod
+    public void shellyRpc(PluginCall call) {
+        String ip = call.getString("ip", "").trim(), m = call.getString("metodo", "");
+        if (ip.isEmpty() || m.isEmpty()) { call.reject("Manca l'indirizzo dello Shelly"); return; }
+        inFondo(call, () -> Shelly.rpc(ip, m));
+    }
     @PluginMethod
     public void shellyStato(PluginCall call) { try { call.resolve(JSObject.fromJSONObject(Shelly.conf(getContext()))); } catch (Exception e) { call.reject(e.getMessage()); } }
     @PluginMethod

@@ -140,6 +140,10 @@ Dal tasto dei modi (🔈 in alto) → **💡 Luci → Apri**: una scheda per ogn
 
 La prova gratuita di Tuya (servizio IoT Core) dura un mese e va **rinnovata**: Cloud → Cloud Services → IoT Core → *Extend Trial Period* (modulo da compilare, di solito accettato in poche ore, fino a 6 mesi alla volta). Quando scade, A&C mostra il messaggio "periodo di prova scaduto".
 
+## 🔥 Riscaldamento (Shelly 1 Gen3, solo app)
+
+Shelly 1 Gen3 in parallelo al termostato TH400: contatto pulito **I–O** sui morsetti **TA** della caldaia, alimentazione L/N a 230 V, **senza** ponticello L→I, SW libero; nell'app Shelly Auto off 2 h e stato all'accensione spento. In A&C, dal tasto dei modi → **🔥 Riscaldamento**: **1 h**, **2 h** (la caldaia parte anche se il termostato non chiede calore, poi lo Shelly si spegne da solo) e **Spegni** (torna a comandare il termostato), con lo stato e i minuti che mancano. IP predefinito 192.168.1.198 (chiave locale `aec.caldaiaIp`); API locale Shelly `Switch.Set?toggle_after=…`. Funziona sul Wi-Fi di casa; da fuori passerà dal cloud Shelly.
+
 ## 📺 TV (telecomando LG, solo app)
 
 Dal tasto dei modi → **📺 TV → Apri**: telecomando per le TV LG webOS (es. 43LJ614V) sul Wi-Fi di casa — Accendi/Spegni, Sorgente (ingressi HDMI e TV), volume, canali, frecce e OK, Indietro, Home, Muto, Play/Pausa, Menu, Esci, numeri e le app installate (Netflix, YouTube, Prime Video, RaiPlay…).

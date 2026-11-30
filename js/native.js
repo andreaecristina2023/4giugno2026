@@ -231,6 +231,7 @@ var Native = (function () {
       comando: function (id, cmd) { return AudioPl.luciLocaliComando({ id: id, cmd: cmd }); },
       togli: function () { return AudioPl.luciLocaliTogli(); },
       shelly: function (ip, luce) { return AudioPl.shellyImposta({ ip: ip || '', luce: luce || '' }); },
+      rpc: function (ip, metodo) { return AudioPl.shellyRpc({ ip: ip, metodo: metodo }); },
       shellyStato: function () { return AudioPl && AudioPl.shellyStato ? AudioPl.shellyStato().catch(function () { return {}; }) : Promise.resolve({}); }
     }
   };

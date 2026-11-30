@@ -1977,6 +1977,22 @@
     return m;
   }
   function salvaModi(lista) { scriviLocale('aec.modi', lista); datiWidgetComandi(); programmaTurnoAuto(); }
+  // 🔥 Riscaldamento: Shelly 1 Gen3 in parallelo al termostato (contatto pulito sui morsetti TA della caldaia)
+  function ipCaldaia() { return leggiLocale('aec.caldaiaIp', '192.168.1.198'); }
+  function testoRisc(st) {
+    if (!st || st.output === undefined) return 'Non risponde (sei sul Wi-Fi di casa?)';
+    if (!st.output) return 'Spento · comanda il termostato';
+    if (st.timer_started_at && st.timer_duration) {
+      var resto = Math.max(0, Math.round((st.timer_started_at + st.timer_duration - Date.now() / 1000) / 60));
+      return '🔥 Acceso · si spegne tra ' + (resto >= 60 ? Math.floor(resto / 60) + ' h ' + (resto % 60) + ' min' : resto + ' min');
+    }
+    return '🔥 Acceso';
+  }
+  function statoRiscaldamento() { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0').then(testoRisc).catch(function (e) { return e.message || 'Non risponde'; }); }
+  function comandoRiscaldamento(sec) {
+    var m = sec ? 'Switch.Set?id=0&on=true&toggle_after=' + sec : 'Switch.Set?id=0&on=false';
+    return Native.luci.locale.rpc(ipCaldaia(), m).then(function () { return Native.luci.locale.rpc(ipCaldaia(), 'Switch.GetStatus?id=0'); }).then(testoRisc);
+  }
   function isAndrea() { return /^andrea/i.test(String(Store.conf().chi || '').trim()); }
   function dnsHost() { return leggiLocale('aec.dnsHost', ''); }
   function datiWidgetComandi() { if (Native.isApp) Native.audio.salvaWidget({ modi: modi(), andrea: isAndrea(), dnsHost: dnsHost() }); }
@@ -2093,6 +2109,7 @@
       '<span class="tipi due-tasti" role="group" aria-label="Rotazione schermo"><button type="button" data-rot="auto" style="--c:var(--ardesia)">Automatica</button><button type="button" data-rot="bloccata" style="--c:var(--ardesia)">Bloccata</button></span></div>' +
       '<div class="rotazione-rapida"><span><b>💡 Luci</b><span class="testo-muto">Tuya / Smart Life</span></span><a class="btn piccolo" href="#luci" data-vai-luci>Apri</a></div>' +
       (Native.isApp ? '<div class="rotazione-rapida"><span><b>📺 TV</b><span class="testo-muto">Telecomando LG</span></span><a class="btn piccolo" href="#tv" data-vai-luci>Apri</a></div>' : '') +
+      (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div>' : '') +
       '<div class="rotazione-rapida"><span><b>⏰ Sveglie</b><span class="testo-muto">' + esc(riassuntoSveglie()) + '</span></span><button type="button" class="btn piccolo" data-sveglie>Imposta</button></div>' +
       (isAndrea() ? (function () {
         var ta = turnoAuto(), opz = function (sel, extra) { return extra + lista.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.icona + ' ' + m.nome) + '</option>'; }).join(''); };
@@ -2124,6 +2141,15 @@
     Native.audio.stato().then(function (st) { segnaRot(st.rotazione); segnaRete(st); if (st.dnsHost && !dnsHost() && $('[name=dnshost]', f)) $('[name=dnshost]', f).value = st.dnsHost; }).catch(function () { segnaRot(''); });
     $('[data-sveglie]', f).onclick = function () { apriSveglie(); };
     f.querySelectorAll('[data-vai-luci]').forEach(function (vl) { vl.onclick = function () { foglio.close(); }; });
+    if ($('#risc-stato', f)) {
+      statoRiscaldamento().then(function (t) { var el = $('#risc-stato', f); if (el) el.textContent = t; });
+      f.querySelectorAll('[data-risc]').forEach(function (b) { b.onclick = function () {
+        var sec = +b.dataset.risc, el = $('#risc-stato', f);
+        el.textContent = '…';
+        comandoRiscaldamento(sec).then(function (t) { el.textContent = t; toast(sec ? '🔥 Riscaldamento acceso per ' + (sec / 3600) + ' h' : 'Riscaldamento spento (comanda il termostato)'); })
+          .catch(function (e) { el.textContent = e.message; toast(e.message); });
+      }; });
+    }
     function salvaTurnoAuto(cambi) {
       var ta = Object.assign(turnoAuto(), cambi); scriviLocale('aec.turnoAuto', ta);
       return programmaTurnoAuto(true);
