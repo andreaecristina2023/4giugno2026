@@ -337,6 +337,16 @@ public class LuciLocali {
     }
 
     static JSONObject leggi(Context c, JSONObject l, boolean salvaDps) throws Exception {
+        String sh = Shelly.ipPer(c, l.optString("id"));
+        if (sh != null) {
+            try {
+                if (!Shelly.acceso(sh)) { JSONObject o = normalizza(l, true); o.put("acceso", false).put("shelly", "spento"); return o; }
+            } catch (Exception e) { /* Shelly irraggiungibile: provo la luce direttamente */ }
+        }
+        return leggiTuya(c, l, salvaDps);
+    }
+
+    static JSONObject leggiTuya(Context c, JSONObject l, boolean salvaDps) throws Exception {
         if (l.optString("ip").isEmpty() || l.optString("chiave").isEmpty()) return normalizza(l, false);
         try {
             String r = lan(l).stato();
@@ -378,6 +388,43 @@ public class LuciLocali {
 
     /** Comando: { acceso | luminosita (%) | temperatura (%) | colore {h, s} }. Restituisce la luce aggiornata. */
     public static JSONObject comando(Context c, String id, JSONObject cmd) throws Exception {
+        JSONObject l0 = trova(c, id);
+        if (l0 == null) throw new Exception("Luce non trovata: rileggi le luci da Tuya (💡 Luci → ⚙)");
+        String sh = Shelly.ipPer(c, id);
+        if (sh != null) {
+            if (cmd.has("acceso") && !cmd.optBoolean("acceso") && cmd.length() == 1) {
+                // spegnere: tolgo la corrente come fanno i deviatori (la striscia resta "accesa" e ripartirà com'era)
+                Shelly.imposta(sh, false);
+                JSONObject o = normalizza(l0, true); o.put("acceso", false).put("shelly", "spento");
+                return o;
+            }
+            boolean eraSpento = false;
+            try { eraSpento = !Shelly.acceso(sh); } catch (Exception ignored) { }
+            if (eraSpento) {
+                Shelly.imposta(sh, true);
+                // la striscia si riaccende com'era; se chiedevo solo "accendi" ho finito, altrimenti aspetto che torni sul Wi-Fi
+                if (cmd.length() == 1 && cmd.optBoolean("acceso", false)) {
+                    JSONObject o = normalizza(l0, true); o.put("acceso", true);
+                    return o;
+                }
+                return riprova(c, id, cmd, 15000);
+            }
+        }
+        return comandoTuya(c, id, cmd);
+    }
+
+    /** Dopo aver ridato corrente: la striscia impiega qualche secondo a tornare sul Wi-Fi. */
+    static JSONObject riprova(Context c, String id, JSONObject cmd, long maxMs) throws Exception {
+        long fine = System.currentTimeMillis() + maxMs;
+        Exception ultimo = null;
+        Thread.sleep(3000);
+        while (System.currentTimeMillis() < fine) {
+            try { return comandoTuya(c, id, cmd); } catch (Exception e) { ultimo = e; Thread.sleep(1500); }
+        }
+        throw ultimo != null ? ultimo : new Exception("La striscia non risponde dopo l'accensione");
+    }
+
+    static JSONObject comandoTuya(Context c, String id, JSONObject cmd) throws Exception {
         JSONObject l = trova(c, id);
         if (l == null) throw new Exception("Luce non trovata: rileggi le luci da Tuya (💡 Luci → ⚙)");
         if (l.optString("ip").isEmpty()) { cerca(c); l = trova(c, id); }

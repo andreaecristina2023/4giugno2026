@@ -229,7 +229,9 @@ var Native = (function () {
       cerca: function () { return AudioPl.luciLocaliCerca(); },
       elenco: function () { return AudioPl.luciLocaliElenco(); },
       comando: function (id, cmd) { return AudioPl.luciLocaliComando({ id: id, cmd: cmd }); },
-      togli: function () { return AudioPl.luciLocaliTogli(); }
+      togli: function () { return AudioPl.luciLocaliTogli(); },
+      shelly: function (ip, luce) { return AudioPl.shellyImposta({ ip: ip || '', luce: luce || '' }); },
+      shellyStato: function () { return AudioPl && AudioPl.shellyStato ? AudioPl.shellyStato().catch(function () { return {}; }) : Promise.resolve({}); }
     }
   };
 

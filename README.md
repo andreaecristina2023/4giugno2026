@@ -125,6 +125,8 @@ Dal tasto dei modi (🔈 in alto) → **💡 Luci → Apri**: una scheda per ogn
 - **📶 Wi-Fi di casa (solo app, consigliato):** A&C chiede a Tuya **una volta** la chiave locale di ogni luce e poi la comanda direttamente sulla rete di casa (protocollo Tuya locale 3.3/3.4/3.5, porta 6668), senza cloud: più veloce, va anche senza internet e non dipende dalla prova Tuya (che dopo può anche scadere). Funziona solo con il telefono sul Wi-Fi di casa. La luce viene cercata da sola (annunci UDP 6666/6667/7000, oppure provando gli indirizzi della rete). La chiave cambia solo se resetti la luce e la riassoci all'app: in quel caso rileggila. Le scene Tap-to-Run in questo modo non ci sono.
 - **Script del foglio (cloud):** le chiavi stanno nello script e le luci vanno anche da fuori casa e dal browser, con le scene; la prova IoT Core va rinnovata.
 
+**⚡ Shelly sull'alimentazione** (striscia con deviatori, vedi schema Shelly 1 Gen3: deviatori su SW, ponticello L→I, O all'alimentatore): in 💡 Luci → ⚙ → «Interruttore Shelly» si mette l'IP dello Shelly (es. 192.168.1.253). Da A&C, widget e alba: spegni = lo Shelly toglie corrente (come i deviatori), accendi = ridà corrente e la striscia riparte com'era; colori/luminosità a corrente staccata = prima lo Shelly, poi la striscia appena torna sul Wi-Fi. API locale Shelly Gen3 (`/rpc/Switch.Set`), senza password.
+
 **Configurazione (una volta, dal computer):**
 
 1. Vai su [iot.tuya.com](https://iot.tuya.com) e crea un account sviluppatore (gratuito).

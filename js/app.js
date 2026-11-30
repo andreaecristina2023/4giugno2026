@@ -1480,7 +1480,11 @@
       (Native.isApp && Store.configurato() ? '<div class="azioni"><button class="btn" type="button" data-dal-foglio>📶 Prendi le luci dal foglio di casa</button></div><p class="testo-muto">Non servono le chiavi se le ha già messe l\'altro telefono (o lo script).</p>' : '') +
       '<div class="azioni">' + (Native.isApp ? '<button class="btn' + (Store.configurato() ? ' secondario' : '') + '" type="button" data-leggi-locali>📶 Leggi le luci con le chiavi</button>' : '') +
         '<button class="btn' + (Native.isApp ? ' secondario' : '') + '" type="submit">Salva nello script</button><button class="btn secondario" type="button" data-chiudi>Annulla</button>' + (d.configurato && !d.locale ? '<button class="btn pericolo" type="button" data-scollega-tuya style="margin-left:auto">Scollega</button>' : '') + '</div>' +
-      (luci.locale ? '<div class="azioni"><button class="btn secondario" type="button" data-cerca-locali>🔎 Cerca di nuovo sul Wi-Fi</button><button class="btn pericolo" type="button" data-togli-locali>Togli la modalità Wi-Fi</button></div>' : '') + '</div></form>';
+      (luci.locale ? '<div class="azioni"><button class="btn secondario" type="button" data-cerca-locali>🔎 Cerca di nuovo sul Wi-Fi</button><button class="btn pericolo" type="button" data-togli-locali>Togli la modalità Wi-Fi</button></div>' +
+        '<h3>⚡ Interruttore Shelly (alimentazione)</h3><p class="testo-muto">Se la striscia è alimentata da uno Shelly comandato dai deviatori: «spegni» toglie la corrente con lo Shelly, «accendi» la ridà e la striscia riparte com\'era.</p>' +
+        '<label class="campo">Indirizzo IP dello Shelly<input type="text" name="ship" inputmode="decimal" placeholder="es. 192.168.1.253"></label>' +
+        ((d.luci || []).length > 1 ? '<label class="campo">Luce alimentata<select name="shluce">' + d.luci.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.nome) + '</option>'; }).join('') + '</select></label>' : '') +
+        '<div class="azioni"><button class="btn secondario" type="button" data-shelly-salva>Salva e prova</button><button class="btn secondario" type="button" data-shelly-togli>Togli</button></div>' : '') + '</div></form>';
     var f = $('#form-tuya', foglio);
     $('[data-chiudi]', f).onclick = function () { foglio.close(); };
     var ll = $('[data-leggi-locali]', f);
@@ -1499,6 +1503,15 @@
     if (df) df.onclick = function () { df.disabled = true; toast('Prendo le luci dal foglio e le cerco sul Wi-Fi…'); prendiDalFoglio(false).then(function (ok) { df.disabled = false; if (ok) { foglio.close(); caricaLuci(true); } }); };
     var cl = $('[data-cerca-locali]', f);
     if (cl) cl.onclick = function () { cl.disabled = true; toast('Cerco le luci sul Wi-Fi…'); Native.luci.locale.cerca().then(function (r) { foglio.close(); toast(r.trovate + ' trovate sul Wi-Fi'); caricaLuci(true); }).catch(function (e) { cl.disabled = false; toast(e.message); }); };
+    if (f.ship) Native.luci.locale.shellyStato().then(function (c) { if (c.ip) f.ship.value = c.ip; if (c.luce && f.shluce) f.shluce.value = c.luce; });
+    var shs = $('[data-shelly-salva]', f);
+    if (shs) shs.onclick = function () {
+      var ip = f.ship.value.trim(); if (!ip) { toast('Scrivi l\'indirizzo dello Shelly'); return; }
+      var luce = f.shluce ? f.shluce.value : ((d.luci || [])[0] || {}).id || '';
+      Native.luci.locale.shelly(ip, luce).then(function (r) { toast('⚡ Shelly collegato (ora ' + (r.acceso ? 'acceso' : 'spento') + ')'); foglio.close(); caricaLuci(true); }).catch(function (e) { toast(e.message || 'Shelly non raggiungibile'); });
+    };
+    var sht = $('[data-shelly-togli]', f);
+    if (sht) sht.onclick = function () { Native.luci.locale.shelly('', '').then(function () { toast('Shelly tolto'); }); };
     var tl = $('[data-togli-locali]', f);
     if (tl) tl.onclick = function () { if (!confirm('Togliere le luci in modalità Wi-Fi da questo telefono?')) return; Native.luci.locale.togli().then(function () { luci.locale = false; luci.dati = null; foglio.close(); toast('Modalità Wi-Fi tolta'); caricaLuci(true); }); };
     var sc = $('[data-scollega-tuya]', f);

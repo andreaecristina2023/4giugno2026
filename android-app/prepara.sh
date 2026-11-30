@@ -120,6 +120,9 @@ if 'xmlns:tools=' not in s:
 for x in permessi:
     if x not in s:
         s = s.replace('</manifest>', '    ' + x + '\n</manifest>', 1)
+# Shelly: API locale in http (solo rete di casa)
+if 'usesCleartextTraffic' not in s:
+    s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
 open(p, 'w', encoding='utf-8').write(s)
 
 # versione dell'app = numero della build di GitHub Actions

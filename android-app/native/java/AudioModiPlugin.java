@@ -290,6 +290,19 @@ public class AudioModiPlugin extends Plugin {
     @PluginMethod
     public void luciLocaliEsporta(PluginCall call) { inFondo(call, () -> new JSONObject().put("luci", LuciLocali.esporta(getContext()))); }
     @PluginMethod
+    public void shellyImposta(PluginCall call) {
+        String ip = call.getString("ip", "").trim(), luce = call.getString("luce", "");
+        if (ip.isEmpty()) { Shelly.salva(getContext(), new JSONObject()); call.resolve(); return; }
+        inFondo(call, () -> {
+            boolean on = Shelly.acceso(ip); // prova
+            JSONObject d = new JSONObject().put("ip", ip).put("luce", luce);
+            Shelly.salva(getContext(), d);
+            return new JSONObject().put("acceso", on);
+        });
+    }
+    @PluginMethod
+    public void shellyStato(PluginCall call) { try { call.resolve(JSObject.fromJSONObject(Shelly.conf(getContext()))); } catch (Exception e) { call.reject(e.getMessage()); } }
+    @PluginMethod
     public void luciLocaliCerca(PluginCall call) { inFondo(call, () -> new JSONObject().put("trovate", LuciLocali.cerca(getContext()))); }
     @PluginMethod
     public void luciLocaliElenco(PluginCall call) { inFondo(call, () -> LuciLocali.elenco(getContext())); }
