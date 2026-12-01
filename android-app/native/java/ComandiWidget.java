@@ -124,6 +124,16 @@ public class ComandiWidget extends AppWidgetProvider {
         v.setInt(R.id.c_tvon, "setBackgroundResource", caldo ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
 
         boolean andrea = conf.optBoolean("andrea", false);
+        // 📞 prefisso automatico sulle chiamate: solo Andrea, e solo dopo averlo configurato nell'app
+        boolean prefConf = andrea && PrefissoChiamate.disponibile() && ComandiTelefono.prefs(c).contains("prefisso");
+        v.setViewVisibility(R.id.c_pref, prefConf ? View.VISIBLE : View.GONE);
+        if (prefConf) {
+            boolean pOn = PrefissoChiamate.attivo(c);
+            String pr = PrefissoChiamate.prefisso(c);
+            v.setTextViewText(R.id.c_pref_t, pOn ? pr.substring(0, Math.min(4, pr.length())) : "Off");
+            v.setInt(R.id.c_pref, "setBackgroundResource", pOn ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
+            v.setOnClickPendingIntent(R.id.c_pref, comando(c, 18, "prefisso", null));
+        }
         // VPN solo sul telefono di Andrea (altrove resta lo spazio vuoto); DNS per tutti
         v.setViewVisibility(R.id.c_vpn, andrea ? View.VISIBLE : View.INVISIBLE);
         v.setViewVisibility(R.id.c_dns, View.VISIBLE);
@@ -166,6 +176,17 @@ public class ComandiWidget extends AppWidgetProvider {
         if ("luce".equals(cmd)) {
             final PendingResult pr = goAsync();
             LuciWidget.accendiSpegni(c.getApplicationContext(), pr::finish);
+            return;
+        }
+        if ("prefisso".equals(cmd)) {
+            if (!PrefissoChiamate.ruolo(c)) {
+                Toast.makeText(c, "Prefisso: apri A&C → Modi e concedi il reindirizzamento chiamate", Toast.LENGTH_LONG).show();
+            } else {
+                boolean on = !PrefissoChiamate.conf(c).optBoolean("attivo", false);
+                PrefissoChiamate.imposta(c, on, null);
+                Toast.makeText(c, on ? "📞 Prefisso " + PrefissoChiamate.prefisso(c) + " attivo sulle chiamate" : "📞 Prefisso disattivato", Toast.LENGTH_SHORT).show();
+            }
+            aggiornaTutti(c);
             return;
         }
         try {

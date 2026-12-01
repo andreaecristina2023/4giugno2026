@@ -192,6 +192,10 @@ var Native = (function () {
     // brano dal telefono per la sveglia: { uri, nome }
     scegliBrano: function () { return AudioPl ? AudioPl.scegliBrano() : soloApp(); },
     permessoSchermoSveglia: function () { return AudioPl ? AudioPl.permessoSchermoSveglia() : soloApp(); },
+    // prefisso automatico sulle chiamate (solo Andrea): stato { disponibile, ruolo, acceso, attivo, prefisso }
+    prefissoStato: function () { return AudioPl ? AudioPl.prefissoStato() : soloApp(); },
+    prefissoImposta: function (o) { return AudioPl ? AudioPl.prefissoImposta(o || {}) : soloApp(); },
+    prefissoRuolo: function () { return AudioPl ? AudioPl.prefissoRuolo() : soloApp(); },
     // dati per il widget "A&C Comandi": { modi, andrea, dnsHost }
     salvaWidget: function (dati) {
       if (!AudioPl) return Promise.resolve();

@@ -461,6 +461,35 @@ public class AudioModiPlugin extends Plugin {
         call.resolve();
     }
 
+    // ---------- prefisso automatico sulle chiamate (PrefissoChiamate) ----------
+    @PluginMethod
+    public void prefissoStato(PluginCall call) {
+        try { call.resolve(JSObject.fromJSONObject(PrefissoChiamate.stato(getContext()))); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /** { attivo?: bool, prefisso?: "41460039" } */
+    @PluginMethod
+    public void prefissoImposta(PluginCall call) {
+        PrefissoChiamate.imposta(getContext(), call.getData().has("attivo") ? call.getBoolean("attivo") : null, call.getString("prefisso", null));
+        rispondi(call, PrefissoChiamate.stato(getContext()));
+    }
+
+    /** Chiede ad Android il ruolo "Reindirizzamento chiamate" per A&C. */
+    @PluginMethod
+    public void prefissoRuolo(PluginCall call) {
+        if (!PrefissoChiamate.disponibile()) { call.reject("Serve Android 10 o successivo", "NON_DISPONIBILE"); return; }
+        if (PrefissoChiamate.ruolo(getContext())) { rispondi(call, PrefissoChiamate.stato(getContext())); return; }
+        android.app.role.RoleManager rm = getContext().getSystemService(android.app.role.RoleManager.class);
+        if (rm == null || !rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_REDIRECTION)) { call.reject("Questo telefono non permette il reindirizzamento delle chiamate", "NON_DISPONIBILE"); return; }
+        startActivityForResult(call, rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_REDIRECTION), "prefissoRuoloFatto");
+    }
+
+    @ActivityCallback
+    private void prefissoRuoloFatto(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        rispondi(call, PrefissoChiamate.stato(getContext()));
+    }
+
     /** Il sito ha salvato modi o impostazioni: ridisegno il widget. */
     @PluginMethod
     public void aggiornaWidget(PluginCall call) {

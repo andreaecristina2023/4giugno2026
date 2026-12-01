@@ -510,6 +510,7 @@ dialog.camera-guida::backdrop { background: #000; }
 @media (max-width: 440px) { .tipi.due-tasti { grid-template-columns: repeat(2, auto); } .tipi.tre-tasti { grid-template-columns: repeat(3, minmax(0, 1fr)); } .volume { grid-template-columns: minmax(0, 1fr) 44px; } .volume input[type=range] { grid-column: 1 / -1; grid-row: 2; } }
 .rotazione-rapida + .rotazione-rapida { margin-top: 8px; }
 .rotazione-rapida.dns .dns-host { grid-column: 1 / -1; }
+.rotazione-rapida.prefisso .campo { grid-column: 1 / -1; }
 .passi { padding-left: 20px; margin: 0 0 10px; display: grid; gap: 8px; }
 .giorni-sv { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .giorni-sv .chip[data-g] { width: 40px; justify-content: center; padding: 6px 0; }

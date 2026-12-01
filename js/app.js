@@ -2270,6 +2270,9 @@
           '<span class="tipi due-tasti" role="group" aria-label="Modo automatico nei turni"><button type="button" data-tauto="1" style="--c:var(--sangiovese)" aria-pressed="' + ta.attivo + '">Sì</button><button type="button" data-tauto="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.attivo + '">No</button></span>' +
           '<div class="due"><label class="campo">Durante il turno<select name="ta-in">' + opz(ta.inTurno, '') + '</select></label><label class="campo">A fine turno<select name="ta-dopo">' + opz(ta.dopo, '<option value="">Il modo di prima</option>') + '</select></label></div></div>';
       })() : '') +
+      (isAndrea() && Native.isApp ? '<div class="rotazione-rapida prefisso"><span><b>📞 Prefisso sulle chiamate</b><span class="testo-muto" id="pref-stato">…</span></span>' +
+        '<span class="tipi due-tasti" role="group" aria-label="Prefisso sulle chiamate"><button type="button" data-pref="1" style="--c:var(--sangiovese)">Sì</button><button type="button" data-pref="0" style="--c:var(--sangiovese)">No</button></span>' +
+        '<label class="campo">Prefisso<input type="text" name="prefisso" inputmode="numeric" maxlength="16" placeholder="41460039"></label></div>' : '') +
       (isAndrea() ? '<div class="rotazione-rapida"><span><b>VPN FortiClient</b><span class="testo-muto" id="vpn-stato">…</span></span><button type="button" class="btn piccolo" data-forti>VPN</button></div><div class="vpn-auto" id="vpn-auto"></div>' : '') +
       (Native.isApp ? '<div class="rotazione-rapida dns"><span><b>DNS privato</b><span class="testo-muto" id="dns-stato">…</span></span>' +
         '<span class="tipi due-tasti" role="group" aria-label="DNS privato"><button type="button" data-dns="host" style="--c:var(--ardesia)">Attivo</button><button type="button" data-dns="off" style="--c:var(--ardesia)">Disattivato</button></span>' +
@@ -2329,6 +2332,34 @@
     if (bf) bf.onclick = function () {
       Native.audio.apriFortiClient().then(function (r) { if (r && r.azione === 'manuale') toast('Tocca Connetti in FortiClient'); }).catch(function () { toast('FortiClient non trovato'); });
     };
+    // 📞 prefisso automatico: toglie il +39 e mette davanti il prefisso (non su emergenze, numeri brevi, numeri verdi ed esteri)
+    var campoPref = $('[name=prefisso]', f);
+    function segnaPref(st) {
+      var el = $('#pref-stato', f); if (!el) return;
+      if (!st.disponibile) { el.textContent = 'Serve Android 10 o successivo'; return; }
+      if (campoPref && document.activeElement !== campoPref) campoPref.value = st.prefisso || '';
+      el.textContent = st.attivo ? 'Attivo: le chiamate partono con ' + st.prefisso + ' (tranne emergenze e numeri verdi)'
+        : st.acceso && !st.ruolo ? 'Manca il permesso: tocca Sì' : 'Disattivato';
+      f.querySelectorAll('[data-pref]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.dataset.pref === '1') === !!st.attivo)); });
+    }
+    if (campoPref) {
+      Native.audio.prefissoStato().then(segnaPref).catch(function () { var el = $('#pref-stato', f); if (el) el.textContent = 'Aggiorna l\'app per usarlo'; });
+      campoPref.onchange = function () { Native.audio.prefissoImposta({ prefisso: campoPref.value.trim() }).then(segnaPref).catch(function (e) { toast(e.message); }); };
+      f.querySelectorAll('[data-pref]').forEach(function (b) {
+        b.onclick = function () {
+          var on = b.dataset.pref === '1', pr = campoPref.value.trim();
+          datiWidgetComandi();
+          Native.audio.prefissoImposta({ attivo: on, prefisso: pr }).then(function (st) {
+            if (!on || st.ruolo) return st;
+            toast('Scegli A&C come app per il reindirizzamento delle chiamate');
+            return Native.audio.prefissoRuolo();
+          }).then(function (st) {
+            segnaPref(st);
+            toast(!on ? '📞 Prefisso disattivato' : st.attivo ? '📞 Prefisso ' + st.prefisso + ' attivo' : 'Permesso non concesso: il prefisso resta spento');
+          }).catch(function (e) { toast((e && e.message) || 'Prefisso non cambiato'); });
+        };
+      });
+    }
     var campoDns = $('[name=dnshost]', f);
     if (campoDns) campoDns.onchange = function () { scriviLocale('aec.dnsHost', campoDns.value.trim()); datiWidgetComandi(); };
     f.querySelectorAll('[data-dns]').forEach(function (b) {

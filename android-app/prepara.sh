@@ -95,6 +95,12 @@ if 'CasaWidget' not in s:
         </provider>
         <activity android:name=".RiscaldamentoPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="Riscaldamento" />
+        <!-- prefisso automatico sulle chiamate (ruolo "Reindirizzamento chiamate", Android 10+) -->
+        <service android:name=".PrefissoChiamate" android:exported="true" android:permission="android.permission.BIND_CALL_REDIRECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallRedirectionService" />
+            </intent-filter>
+        </service>
         <service android:name=".FotoWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>'''
     s = s.replace('</application>', ricevitore, 1)
