@@ -561,10 +561,10 @@
   var COLORI_CORNICE = ['', '#2F6DB5', '#2E8B57', '#E3B505', '#D7263D', '#8A5A2B', '#7D4FA8', '#1E7F8C'];
   // colore e bordo attorno al codice (foto) della carta; senza colore nessuna cornice
   // codice a barre del codice della carta (SVG): EAN-13/EAN-8 se il codice è numerico di quella lunghezza, altrimenti Code 128
-  function barcodeCarta(codice, formato) {
+  function barcodeCarta(codice, formato, extra) {
     var valore = String(codice || '').trim();
     if (!valore || !window.JsBarcode) return '';
-    var opz = { displayValue: true, fontSize: 14, margin: 6, height: 60, width: 2, background: '#ffffff', lineColor: '#000000' };
+    var opz = Object.assign({ displayValue: true, fontSize: 14, margin: 6, height: 60, width: 2, background: '#ffffff', lineColor: '#000000' }, extra || {});
     var jsb = formato === 'EAN-13' ? 'EAN13' : formato === 'EAN-8' ? 'EAN8' : 'CODE128';
     try {
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -624,7 +624,13 @@
     var v = document.createElement('div');
     v.className = 'codice-ruotato';
     v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Codice a barre a schermo intero');
-    v.innerHTML = '<div class="codice-ruotato-giro"><div class="carta-qr-bianco">' + barcodeCarta(c.codice, c.formato) + '</div><p>' + esc(c.titolo || 'Carta') + ' · tocca per chiudere</p></div>';
+    // altezza delle barre calcolata perché, girato, il codice stia nella larghezza dello schermo
+    var lungo = Math.max(innerWidth, innerHeight) * 0.84, corto = Math.min(innerWidth, innerHeight) * 0.62;
+    var prova = document.createElement('div'); prova.innerHTML = barcodeCarta(c.codice, c.formato, { height: 10, fontSize: 18, margin: 10 });
+    var sv = prova.querySelector('svg'), w = sv ? parseFloat(sv.getAttribute('width')) || 300 : 300;
+    var alt = Math.max(30, Math.round(corto * w / lungo) - 18 - 10 * 2 - 2);
+    if (c.cornice) v.style.background = c.cornice;
+    v.innerHTML = '<div class="codice-ruotato-giro" style="width:' + Math.round(lungo) + 'px"><div class="carta-qr-bianco">' + barcodeCarta(c.codice, c.formato, { height: alt, fontSize: 18, margin: 10 }) + '</div><p' + (c.cornice ? ' style="color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5)"' : '') + '>' + esc(c.titolo || 'Carta') + ' · tocca per chiudere</p></div>';
     (foglio.open ? foglio : document.body).appendChild(v);
     if (Native.isApp) Native.audio.luminosita(true);
     function chiudi() { v.remove(); if (Native.isApp) Native.audio.luminosita(false); document.removeEventListener('keydown', esci); }
