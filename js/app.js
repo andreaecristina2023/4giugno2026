@@ -2345,7 +2345,7 @@
       if (cp) cp.value = String(st.pause || 1);
       el.textContent = st.attivo ? 'Attivo: le chiamate partono con ' + st.prefisso + ' (tranne emergenze e numeri verdi)'
         : st.acceso && !st.ruolo ? 'Manca il permesso: tocca Sì' : 'Disattivato';
-      if (st.attivo && st.suffisso) el.textContent += st.permessoTelefono ? ', poi digita ' + st.suffisso : '. Per digitare ' + st.suffisso + ' serve il permesso Telefono: tocca Sì';
+      if (st.attivo && st.suffisso) el.textContent += ', poi digita ' + st.suffisso;
       f.querySelectorAll('[data-pref]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.dataset.pref === '1') === !!st.attivo)); });
     }
     if (campoPref) {
@@ -2363,10 +2363,6 @@
             if (!on || st.ruolo) return st;
             toast('Scegli A&C come app per il reindirizzamento delle chiamate');
             return Native.audio.prefissoRuolo();
-          }).then(function (st) {
-            // per il suffisso (es. 1 dopo la risposta) serve anche il permesso Telefono
-            if (on && st.ruolo && st.suffisso && !st.permessoTelefono) return Native.audio.prefissoPermesso();
-            return st;
           }).then(function (st) {
             segnaPref(st);
             toast(!on ? '📞 Prefisso disattivato' : st.attivo ? '📞 Prefisso ' + st.prefisso + ' attivo' : 'Permesso non concesso: il prefisso resta spento');

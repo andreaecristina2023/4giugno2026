@@ -6,8 +6,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.annotation.PermissionCallback;
 
 import androidx.activity.result.ActivityResult;
 
@@ -17,7 +15,7 @@ import org.json.JSONObject;
  * Ponte dal sito ai comandi del telefono (vedi ComandiTelefono): modi audio, rotazione schermo,
  * VPN FortiClient e DNS privato. Dopo ogni comando ridisegna il widget "A&C Comandi".
  */
-@CapacitorPlugin(name = "AudioModi", permissions = { @Permission(strings = { android.Manifest.permission.CALL_PHONE }, alias = "telefono") })
+@CapacitorPlugin(name = "AudioModi")
 public class AudioModiPlugin extends Plugin {
 
     private void rispondi(PluginCall call, JSONObject stato) {
@@ -485,18 +483,6 @@ public class AudioModiPlugin extends Plugin {
         android.app.role.RoleManager rm = getContext().getSystemService(android.app.role.RoleManager.class);
         if (rm == null || !rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_REDIRECTION)) { call.reject("Questo telefono non permette il reindirizzamento delle chiamate", "NON_DISPONIBILE"); return; }
         startActivityForResult(call, rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_REDIRECTION), "prefissoRuoloFatto");
-    }
-
-    /** Permesso "Telefono" (CALL_PHONE): serve per digitare il suffisso dopo la risposta. */
-    @PluginMethod
-    public void prefissoPermesso(PluginCall call) {
-        if (PrefissoChiamate.permessoTelefono(getContext())) { rispondi(call, PrefissoChiamate.stato(getContext())); return; }
-        requestPermissionForAlias("telefono", call, "prefissoPermessoFatto");
-    }
-
-    @PermissionCallback
-    private void prefissoPermessoFatto(PluginCall call) {
-        rispondi(call, PrefissoChiamate.stato(getContext()));
     }
 
     @ActivityCallback

@@ -132,8 +132,6 @@ permessi = [
     '<uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />',
     # sveglie nell'app Orologio
     '<uses-permission android:name="com.android.alarm.permission.SET_ALARM" />',
-    # prefisso sulle chiamate: richiama il numero con il suffisso dopo la pausa
-    '<uses-permission android:name="android.permission.CALL_PHONE" />',
     # FortiClient: per poterlo trovare e aprire (Android 11+ nasconde le altre app)
     '<queries><package android:name="com.fortinet.forticlient_vpn" /><package android:name="com.fortinet.forticlient" /><package android:name="com.fortinet.forticlient_fa" /><package android:name="it.andreaecristina.casa.vpn" /><package android:name="com.spotify.music" /></queries>',
     # A&C e A&C VPN si parlano solo tra loro (stessa firma)

@@ -2,13 +2,7 @@ package it.andreaecristina.casa;
 
 import android.app.role.RoleManager;
 import android.content.Context;
-import android.Manifest;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.telecom.TelecomManager;
 import android.net.Uri;
 import android.os.Build;
 import android.telecom.CallRedirectionService;
@@ -94,14 +88,13 @@ public class PrefissoChiamate extends CallRedirectionService {
             o.put("prefisso", prefisso(c));
             o.put("suffisso", suffisso(c));
             o.put("pause", pause(c));
-            o.put("permessoTelefono", permessoTelefono(c));
         } catch (Exception ignored) { }
         return o;
     }
 
     /**
      * Numero da chiamare con il prefisso, oppure null se va lasciato com'è.
-     * Esempi (prefisso 41460039): +39 338 725 6343 → 414600393387256343; 0543 410853 → 414600390543410853; 112 → null; 800 123456 → null.
+     * Esempi (prefisso 41460039): +39 338 725 6343 → 414600393387256343,1 (con suffisso 1); 0543 410853 → 414600390543410853; 112 → null; 800 123456 → null.
      */
     static String converti(Context c, String numero, String prefisso) {
         if (numero == null) return null;
@@ -120,19 +113,12 @@ public class PrefissoChiamate extends CallRedirectionService {
             TelephonyManager tm = c.getSystemService(TelephonyManager.class);
             if (tm != null && Build.VERSION.SDK_INT >= 29 && tm.isEmergencyNumber(n)) return null;
         } catch (Exception ignored) { }
-        return prefisso + n;
-    }
-
-    /** Pause + suffisso da digitare dopo la risposta (es. ",1"), "" se nessuno. */
-    static String coda(Context c) {
         String suf = suffisso(c);
-        if (suf.isEmpty()) return "";
+        if (suf.isEmpty()) return prefisso + n;
         StringBuilder attesa = new StringBuilder();
         for (int i = 0; i < pause(c); i++) attesa.append(',');
-        return attesa + suf;
+        return prefisso + n + attesa + suf;
     }
-
-    static boolean permessoTelefono(Context c) { return c.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED; }
 
     @Override
     public void onPlaceCall(Uri handle, PhoneAccountHandle initialPhoneAccount, boolean allowInteractiveResponse) {
@@ -144,27 +130,7 @@ public class PrefissoChiamate extends CallRedirectionService {
             }
             String nuovo = converti(c, handle.getSchemeSpecificPart(), prefisso(c));
             if (nuovo == null) { placeCallUnmodified(); return; }
-            String coda = coda(c);
-            if (coda.isEmpty() || !permessoTelefono(c)) {
-                redirectCall(Uri.fromParts("tel", nuovo, null), initialPhoneAccount, false);
-                return;
-            }
-            // Android toglie le cifre dopo la pausa ai numeri reindirizzati: annullo e richiamo io
-            // "prefisso+numero,1". La nuova chiamata ripassa di qui, ha già il prefisso e parte così com'è,
-            // con le cifre dopo la pausa (che il telefono digita da solo).
-            final Uri conCoda = Uri.fromParts("tel", nuovo + coda, null);
-            final PhoneAccountHandle account = initialPhoneAccount;
-            cancelCall();
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                try {
-                    TelecomManager tm = c.getSystemService(TelecomManager.class);
-                    Bundle extra = new Bundle();
-                    if (account != null) extra.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, account);
-                    tm.placeCall(conCoda, extra);
-                } catch (Exception e) {
-                    android.widget.Toast.makeText(c, "Prefisso: chiamata non riuscita (" + e.getMessage() + ")", android.widget.Toast.LENGTH_LONG).show();
-                }
-            }, 600);
+            redirectCall(Uri.fromParts("tel", nuovo, null), initialPhoneAccount, false);
         } catch (Exception e) {
             placeCallUnmodified();
         }
