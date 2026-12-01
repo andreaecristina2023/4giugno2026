@@ -474,6 +474,12 @@ dialog.camera-guida::backdrop { background: #000; }
 .codice-grande-cornice { box-sizing: border-box; width: min(92vw, 560px); padding: 14px; border-radius: 18px; }
 .codice-grande .carta-qr-bianco { display: block; box-sizing: border-box; width: 100%; padding: 14px; }
 .codice-grande svg { display: block; width: 100%; height: auto; }
+/* codice girato a schermo intero: il lato lungo dello schermo diventa la larghezza del codice */
+.codice-ruotato { position: fixed; inset: 0; z-index: 1000; background: #fff; display: grid; place-items: center; overflow: hidden; cursor: pointer; }
+.codice-ruotato-giro { width: 94vh; max-width: 94vh; transform: rotate(90deg); display: grid; gap: 10px; justify-items: center; }
+.codice-ruotato .carta-qr-bianco { width: 100%; background: #fff; padding: 0; box-sizing: border-box; }
+.codice-ruotato svg { display: block; width: 100%; height: auto; max-height: 80vw; }
+.codice-ruotato p { margin: 0; color: #444; font-size: 15px; font-weight: 600; }
 
 /* ---------- modi audio ---------- */
 .modo-audio { border: 0; background: none; cursor: pointer; font-size: 21px; line-height: 1; padding: 0; width: 34px; }

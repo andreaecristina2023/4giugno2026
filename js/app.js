@@ -611,23 +611,37 @@
       (foto || '<p class="testo-muto">Nessuna foto.</p>') +
       (c.docRif && Viaggi.docPersonale(c.docRif) ? '<p class="testo-muto" style="margin:0">Documento: ' + esc(Viaggi.docPersonale(c.docRif).tipo || 'Documento') + ' · ' + esc(Viaggi.docPersonale(c.docRif).persona || '') + '</p>' + Viaggi.fotoPersonali(c.docRif) : '') +
       (c.note ? '<p style="white-space:pre-wrap;margin:0">' + esc(c.note) + '</p>' : '') +
-      '<div class="azioni"><button class="btn" type="button" data-chiudi>Chiudi</button><button class="btn secondario" type="button" data-modifica-carta>Modifica</button></div></div>';
+      '<div class="azioni"><button class="btn" type="button" data-chiudi>Chiudi</button>' + (c.codice && c.categoria !== 'Pagamento' ? '<button class="btn secondario" type="button" data-ruota-codice>⤢ Ruota</button>' : '') + '<button class="btn secondario" type="button" data-modifica-carta>Modifica</button></div></div>';
     Viaggi.anteprime(foglio);
     $('[data-chiudi]', foglio).onclick = function () { foglio.close(); };
     $('[data-modifica-carta]', foglio).onclick = function () { apriCarta(id); };
+    var rc = $('[data-ruota-codice]', foglio); if (rc) rc.onclick = function () { codiceRuotato(c); };
     foglio.querySelectorAll('[data-apri-allegato]').forEach(function (b) { b.onclick = function () { Viaggi.apriAllegato(b.dataset.apriAllegato, b.dataset.nome, b.dataset.mime); }; });
     foglio.showModal();
   }
-  // tocco semplice sulla carta: codice a barre ingrandito a tutto schermo
+  // codice a barre girato di 90° su tutto lo schermo (più largo per i lettori della cassa), luminosità al massimo; un tocco chiude
+  function codiceRuotato(c) {
+    var v = document.createElement('div');
+    v.className = 'codice-ruotato';
+    v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Codice a barre a schermo intero');
+    v.innerHTML = '<div class="codice-ruotato-giro"><div class="carta-qr-bianco">' + barcodeCarta(c.codice, c.formato) + '</div><p>' + esc(c.titolo || 'Carta') + ' · tocca per chiudere</p></div>';
+    (foglio.open ? foglio : document.body).appendChild(v);
+    if (Native.isApp) Native.audio.luminosita(true);
+    function chiudi() { v.remove(); if (Native.isApp) Native.audio.luminosita(false); document.removeEventListener('keydown', esci); }
+    function esci(e) { if (e.key === 'Escape') { e.preventDefault(); chiudi(); } }
+    v.onclick = chiudi; document.addEventListener('keydown', esci);
+  }
+
   function apriCodiceGrande(id) {
     var c = Store.get(id); if (!c) return;
     if (!c.codice || c.categoria === 'Pagamento') return apriCartaDettaglio(id);
     foglio.classList.add('visore');
     foglio.innerHTML = '<div class="visore-corpo"><div class="visore-barra"><span>' + esc(c.titolo || 'Carta') + '</span><button class="btn secondario" type="button" data-chiudi>Chiudi</button></div>' +
       '<div class="codice-grande"><div class="codice-grande-cornice"' + cornicStyle(c.cornice) + '><div class="carta-qr-bianco">' + barcodeCarta(c.codice, c.formato) + '</div></div></div>' +
-      '<div class="azioni"><button class="btn secondario" type="button" data-dettagli>Dettagli della carta</button></div></div>';
+      '<div class="azioni"><button class="btn" type="button" data-ruota-codice>⤢ Ruota a schermo intero</button><button class="btn secondario" type="button" data-dettagli>Dettagli della carta</button></div></div>';
     $('[data-chiudi]', foglio).onclick = function () { foglio.close(); };
     $('[data-dettagli]', foglio).onclick = function () { foglio.close(); apriCartaDettaglio(id); };
+    $('[data-ruota-codice]', foglio).onclick = function () { codiceRuotato(c); };
     foglio.showModal();
   }
   function apriCarta(id) {

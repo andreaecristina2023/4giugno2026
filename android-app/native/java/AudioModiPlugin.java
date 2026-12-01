@@ -301,6 +301,20 @@ public class AudioModiPlugin extends Plugin {
         });
     }
     /** Comando locale a uno Shelly qualsiasi (es. caldaia): metodo RPC come "Switch.Set?id=0&on=true&toggle_after=3600". */
+    /** Luminosità della finestra al massimo (codice a barre alla cassa) o di nuovo automatica. */
+    @PluginMethod
+    public void luminosita(PluginCall call) {
+        final boolean max = call.getBoolean("max", false);
+        getActivity().runOnUiThread(() -> {
+            android.view.WindowManager.LayoutParams lp = getActivity().getWindow().getAttributes();
+            lp.screenBrightness = max ? 1f : android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            getActivity().getWindow().setAttributes(lp);
+            if (max) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            call.resolve();
+        });
+    }
+
     /** Condivide un file (base64) col menu di Android: WhatsApp, mail, Drive… */
     @PluginMethod
     public void condividiFile(PluginCall call) {

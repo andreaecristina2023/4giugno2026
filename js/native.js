@@ -170,6 +170,8 @@ var Native = (function () {
     sveglieTurno: function (conf) { return AudioPl ? AudioPl.sveglieTurno(conf) : soloApp(); },
     // indirizzo e chiave dello script per il widget (comandi da fuori casa)
     salvaScript: function (o) { return Prefs ? Prefs.set({ key: 'scriptCasa', value: JSON.stringify(o || {}) }).catch(function () {}) : Promise.resolve(); },
+    // luminosità dello schermo al massimo mentre si mostra un codice a barre
+    luminosita: function (max) { return AudioPl && AudioPl.luminosita ? AudioPl.luminosita({ max: !!max }).catch(function () {}) : Promise.resolve(); },
     salvaTermo: function (t) {
       if (!Prefs || !t) return Promise.resolve();
       return Prefs.set({ key: 'termo', value: JSON.stringify(t) }).then(function () { return AudioPl && AudioPl.aggiornaWidget ? AudioPl.aggiornaWidget() : null; }).catch(function () {});
