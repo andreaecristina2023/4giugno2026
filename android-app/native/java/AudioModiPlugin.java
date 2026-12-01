@@ -301,6 +301,30 @@ public class AudioModiPlugin extends Plugin {
         });
     }
     /** Comando locale a uno Shelly qualsiasi (es. caldaia): metodo RPC come "Switch.Set?id=0&on=true&toggle_after=3600". */
+    /** Condivide un file (base64) col menu di Android: WhatsApp, mail, Drive… */
+    @PluginMethod
+    public void condividiFile(PluginCall call) {
+        String dati = call.getString("dati", ""), mime = call.getString("mime", "application/octet-stream");
+        String nome = call.getString("nome", "allegato").replaceAll("[\\\\/:*?\"<>|]", "_");
+        if (dati.isEmpty()) { call.reject("File vuoto"); return; }
+        try {
+            java.io.File dir = new java.io.File(getContext().getCacheDir(), "condivisi");
+            java.io.File[] vecchi = dir.listFiles();
+            if (vecchi != null) for (java.io.File f : vecchi) if (System.currentTimeMillis() - f.lastModified() > 3600000L) f.delete();
+            dir.mkdirs();
+            java.io.File f = new java.io.File(dir, nome);
+            try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(android.util.Base64.decode(dati, android.util.Base64.DEFAULT)); }
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), "it.andreaecristina.casa.condividi", f);
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri).putExtra(android.content.Intent.EXTRA_SUBJECT, nome)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(android.content.ClipData.newRawUri(nome, uri));
+            android.content.Intent scelta = android.content.Intent.createChooser(i, "Condividi " + nome).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(scelta);
+            call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
     @PluginMethod
     public void shellyRpc(PluginCall call) {
         String ip = call.getString("ip", "").trim(), m = call.getString("metodo", "");

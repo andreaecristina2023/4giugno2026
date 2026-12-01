@@ -113,7 +113,7 @@ var Viaggi = (function () {
     var esc = ui.esc, fg = ui.foglio;
     fg.classList.add('visore');
     fg.innerHTML = '<div class="visore-corpo"><div class="visore-barra"><button class="btn icona chiaro" type="button" data-chiudi-allegato aria-label="Chiudi">✕</button>' +
-      '<span class="titolo-allegato">' + esc(nome) + '</span><a class="btn icona chiaro" id="scarica-allegato" aria-label="Scarica" download="' + esc(nome) + '" style="visibility:hidden">⤓</a></div>' +
+      '<span class="titolo-allegato">' + esc(nome) + '</span><button class="btn icona chiaro" type="button" id="condividi-allegato" aria-label="Condividi" style="visibility:hidden">⤴</button><a class="btn icona chiaro" id="scarica-allegato" aria-label="Scarica" download="' + esc(nome) + '" style="visibility:hidden">⤓</a></div>' +
       '<div class="visore-doc" id="doc-allegato"><p class="testo-muto" style="color:#cfd6cc">Apro ' + esc(nome) + '…</p></div></div>';
     if (!fg.open) fg.showModal();
     fg.querySelector('[data-chiudi-allegato]').onclick = function () { fg.close(); fg.classList.remove('visore'); };
@@ -122,6 +122,12 @@ var Viaggi = (function () {
       if (!fg.open) return;
       var url = URL.createObjectURL(b), tipo = b.type || mime || '';
       var dl = fg.querySelector('#scarica-allegato'); if (dl && !(window.Native && Native.isApp)) { dl.href = url; dl.style.visibility = 'visible'; }
+      var cd = fg.querySelector('#condividi-allegato');
+      if (cd && window.Native && (Native.isApp || navigator.canShare)) {
+        var nomeFile = /\.[a-z0-9]{2,5}$/i.test(nome) ? nome : nome + (/pdf/.test(tipo) ? '.pdf' : /png/.test(tipo) ? '.png' : /^image\//.test(tipo) ? '.jpg' : '');
+        cd.style.visibility = 'visible';
+        cd.onclick = function () { Native.condividiFile(b, nomeFile).catch(function (e) { if (ui.toast) ui.toast(e.message); }); };
+      }
       if (/^image\//.test(tipo)) { box.innerHTML = '<img src="' + url + '" alt="' + esc(nome) + '">'; return; }
       if (/pdf/.test(tipo) || /\.pdf$/i.test(nome)) {
         return caricaPdfjs().then(function (lib) { return b.arrayBuffer().then(function (buf) { return lib.getDocument({ data: buf }).promise; }); }).then(function (doc) {

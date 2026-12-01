@@ -257,5 +257,15 @@ var Native = (function () {
     togli: function () { return AudioPl.tvTogli(); }
   };
 
-  return { isApp: isApp, audio: audio, luci: luci, tv: tv, naviga: naviga, linkNaviga: linkNaviga, urlNaviga: urlNaviga, permesso: permesso, aggiorna: aggiorna, notificaSubito: notificaSubito, creaCanale: creaCanale, aggiornaFoto: aggiornaFoto };
+  // condividi un file (Blob) col menu di condivisione: nell'app quello di Android, nel browser quello del sistema
+  function condividiFile(blob, nome) {
+    if (isApp && AudioPl && AudioPl.condividiFile) {
+      return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = ko; r.readAsDataURL(blob); })
+        .then(function (b64) { return AudioPl.condividiFile({ dati: b64, mime: blob.type || 'application/octet-stream', nome: nome }); });
+    }
+    var f = new File([blob], nome, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function (e) { if (e && e.name === 'AbortError') return; throw e; });
+    return Promise.reject(new Error('Questo browser non sa condividere file: usa ⤓ per scaricarlo'));
+  }
+  return { isApp: isApp, condividiFile: condividiFile, audio: audio, luci: luci, tv: tv, naviga: naviga, linkNaviga: linkNaviga, urlNaviga: urlNaviga, permesso: permesso, aggiorna: aggiorna, notificaSubito: notificaSubito, creaCanale: creaCanale, aggiornaFoto: aggiornaFoto };
 })();

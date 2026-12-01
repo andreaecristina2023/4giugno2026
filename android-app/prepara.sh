@@ -90,6 +90,9 @@ if 'CasaWidget' not in s:
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="Luci" />
         <activity android:name=".TvPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="TV" />
+        <provider android:name=".CondividiProvider" android:authorities="it.andreaecristina.casa.condividi" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/condividi_paths" />
+        </provider>
         <activity android:name=".RiscaldamentoPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="Riscaldamento" />
         <service android:name=".FotoWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
