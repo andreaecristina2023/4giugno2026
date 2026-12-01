@@ -102,7 +102,7 @@ public class TvPopup extends Activity {
         new Thread(() -> {
             try {
                 if ("potenza".equals(azione)) LuciWidget.avviso(app, TvCasa.accendiSpegni(app));
-                else if ("accendi".equals(azione)) { TvCasa.comando(app, new JSONObject().put("tipo", "accendi")); LuciWidget.avviso(app, "📺 Accendo la TV…"); }
+                else if ("accendi".equals(azione)) { LuciWidget.avviso(app, "📺 Accendo la TV…"); TvCasa.comando(app, new JSONObject().put("tipo", "accendi")); if (!TvCasa.attesaAccensione(app)) LuciWidget.avviso(app, "📺 La TV non ha risposto: controlla «Accendi TV via Wi-Fi» e «Quick Start+» nelle impostazioni della TV"); }
                 else if ("spegni".equals(azione)) { TvCasa.comando(app, new JSONObject().put("tipo", "spegni")); LuciWidget.avviso(app, "📺 TV spenta"); }
                 else if ("muto".equals(azione)) { muto = !muto; TvCasa.comando(app, new JSONObject().put("tipo", "ssap").put("valore", "ssap://audio/setMute").put("payload", new JSONObject().put("mute", muto))); }
                 else if (azione.startsWith("tasto:")) TvCasa.comando(app, new JSONObject().put("tipo", "tasto").put("valore", azione.substring(6)));

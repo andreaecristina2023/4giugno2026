@@ -99,10 +99,37 @@ public class TvCasa {
         boolean accesa;
         TvLg prova = new TvLg(d.optString("ip"), d.optString("chiave"));
         prova.timeout = 2500;
-        try { prova.connetti(); accesa = true; } catch (Exception e) { accesa = false; } finally { prova.chiudiTutto(); }
+        try { prova.connetti(); accesa = schermoAcceso(prova); } catch (Exception e) { accesa = false; } finally { prova.chiudiTutto(); }
         if (accesa) { comando(c, new JSONObject().put("tipo", "spegni")); return "📺 TV spenta"; }
         comando(c, new JSONObject().put("tipo", "accendi"));
-        return "📺 Accendo la TV…";
+        return attesaAccensione(c) ? "📺 TV accesa" : "📺 La TV non ha risposto: controlla «Accendi TV via Wi-Fi» e «Quick Start+» nelle impostazioni della TV";
+    }
+
+    /** Dopo lo spegnimento la TV (Quick Start+) resta in rete per un po': risponde ma lo schermo è spento. */
+    static boolean schermoAcceso(TvLg t) {
+        try {
+            JSONObject r = new JSONObject(t.chiediAperto("ssap://com.webos.service.tvpower/power/getPowerState", "{}"));
+            String st = r.optString("state", "Active");
+            return "Active".equalsIgnoreCase(st) && !r.optBoolean("processing", false) || "Screen Off".equalsIgnoreCase(st);
+        } catch (Exception e) { return true; } // modelli che non lo dicono: se risponde è accesa
+    }
+
+    /** Aspetta fino a ~15 s che la TV torni in rete dopo il Wake-on-LAN (ripetuto a metà). */
+    static boolean attesaAccensione(Context c) {
+        JSONObject d = conf(c);
+        long fine = System.currentTimeMillis() + 15000;
+        boolean ripetuto = false;
+        while (System.currentTimeMillis() < fine) {
+            try (java.net.Socket so = new java.net.Socket()) { so.connect(new java.net.InetSocketAddress(d.optString("ip"), 3000), 1200); segnaAccesa(c, true); return true; }
+            catch (Exception e) { /* ancora spenta */ }
+            if (!ripetuto && System.currentTimeMillis() > fine - 8000) {
+                ripetuto = true;
+                try { TvLg.accendi(d.optString("mac"), broadcast(c), d.optString("ip"), 2); } catch (Exception ignored) { }
+            }
+            try { Thread.sleep(800); } catch (InterruptedException ie) { return false; }
+        }
+        segnaAccesa(c, false);
+        return false;
     }
 
     /** Stato ricordato per il widget (true = accesa). */
@@ -127,7 +154,7 @@ public class TvCasa {
         JSONObject d = conf(c);
         if ("accendi".equals(tipo)) {
             if (d.optString("mac").isEmpty()) throw new Exception("Non conosco il MAC della TV: accendila col telecomando e tocca ↻ in 📺 TV → ⚙");
-            TvLg.accendi(d.optString("mac"), broadcast(c));
+            TvLg.accendi(d.optString("mac"), broadcast(c), d.optString("ip"), 3);
             segnaAccesa(c, true);
             return new JSONObject().put("ok", true);
         }

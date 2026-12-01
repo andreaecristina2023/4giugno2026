@@ -162,6 +162,17 @@ public class TvLg {
     // ---------------- accensione e ricerca ----------------
 
     /** Wake-on-LAN: la TV deve avere attivo "Accendi tramite Wi-Fi / Mobile TV On". */
+    /** Wake-on-LAN insistente: raffiche per qualche secondo verso broadcast della rete, broadcast generale e IP della TV. */
+    public static void accendi(String mac, String broadcast, String ip, int secondi) throws Exception {
+        long fine = System.currentTimeMillis() + secondi * 1000L;
+        do {
+            accendi(mac, broadcast);
+            if (broadcast != null) accendi(mac, null);
+            if (ip != null && !ip.isEmpty()) { try { accendi(mac, ip); } catch (Exception ignored) { } }
+            Thread.sleep(600);
+        } while (System.currentTimeMillis() < fine);
+    }
+
     public static void accendi(String mac, String broadcast) throws Exception {
         String h = mac.replaceAll("[^0-9A-Fa-f]", "");
         if (h.length() != 12) throw new Errore("Indirizzo MAC della TV non valido");
