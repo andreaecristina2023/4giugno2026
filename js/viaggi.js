@@ -51,6 +51,7 @@ var Viaggi = (function () {
       var icona = /^image\//.test(a.mime) ? '🖼' : /pdf/.test(a.mime) ? '📄' : '📎';
       var anteprima = /^image\//.test(a.mime) ? '<img class="anteprima" data-anteprima="' + esc(a.id) + '" data-mime="' + esc(a.mime || '') + '" alt="" src="">' : icona + ' ';
       return '<span class="allegato"><button type="button" data-apri-allegato="' + esc(a.id) + '" data-nome="' + esc(a.nome) + '" data-mime="' + esc(a.mime || '') + '">' + anteprima + esc(a.nome) + ' <small>' + peso(a.dimensione) + '</small></button>' +
+        ((window.Native && (Native.isApp || navigator.canShare)) ? '<button type="button" class="togli condividi" data-condividi-allegato="' + esc(a.id) + '" data-nome="' + esc(a.nome) + '" data-mime="' + esc(a.mime || '') + '" aria-label="Condividi ' + esc(a.nome) + '">⤴</button>' : '') +
         '<button type="button" class="togli" data-togli-allegato="' + esc(ctx) + '|' + esc(a.id) + '" aria-label="Togli ' + esc(a.nome) + '">✕</button></span>';
     }).join('') +
       '<label class="allega">+ ' + esc(etichetta || 'Allega') + '<input type="file" accept="image/*,application/pdf" multiple data-allega="' + esc(ctx) + '" class="sr"></label></div>';
@@ -109,6 +110,14 @@ var Viaggi = (function () {
     pdfjs = import(base + 'pdf.min.mjs').then(function (m) { m.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs'; return m; });
     return pdfjs;
   }
+  function nomeConEstensione(nome, tipo) {
+    return /\.[a-z0-9]{2,5}$/i.test(nome) ? nome : nome + (/pdf/.test(tipo) ? '.pdf' : /png/.test(tipo) ? '.png' : /^image\//.test(tipo) ? '.jpg' : '');
+  }
+  function condividiAllegato(id, nome, mime) {
+    ui.toast('Preparo il file…');
+    return blobAllegato(id, mime).then(function (b) { return Native.condividiFile(b, nomeConEstensione(nome, b.type || mime || '')); })
+      .catch(function (e) { ui.toast(e.message === 'Failed to fetch' ? 'Serve la connessione la prima volta' : e.message); });
+  }
   function apriAllegato(id, nome, mime) {
     var esc = ui.esc, fg = ui.foglio;
     fg.classList.add('visore');
@@ -124,7 +133,7 @@ var Viaggi = (function () {
       var dl = fg.querySelector('#scarica-allegato'); if (dl && !(window.Native && Native.isApp)) { dl.href = url; dl.style.visibility = 'visible'; }
       var cd = fg.querySelector('#condividi-allegato');
       if (cd && window.Native && (Native.isApp || navigator.canShare)) {
-        var nomeFile = /\.[a-z0-9]{2,5}$/i.test(nome) ? nome : nome + (/pdf/.test(tipo) ? '.pdf' : /png/.test(tipo) ? '.png' : /^image\//.test(tipo) ? '.jpg' : '');
+        var nomeFile = nomeConEstensione(nome, tipo);
         cd.style.visibility = 'visible';
         cd.onclick = function () { Native.condividiFile(b, nomeFile).catch(function (e) { if (ui.toast) ui.toast(e.message); }); };
       }
@@ -923,7 +932,16 @@ var Viaggi = (function () {
   }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   return {
-    init: function (u) { ui = u; },
+    init: function (u) {
+      ui = u;
+      // ⤴ accanto a ogni allegato: condivide il file vero (scaricato se serve)
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-condividi-allegato]');
+        if (!b) return;
+        e.preventDefault(); e.stopPropagation();
+        condividiAllegato(b.dataset.condividiAllegato, b.dataset.nome, b.dataset.mime);
+      }, true);
+    },
     disegnaMappa: disegnaMappa,
     htmlElenco: htmlElenco, htmlDettaglio: htmlDettaglio, htmlConcerti: htmlConcerti, htmlArchivio: htmlArchivio,
     apriViaggio: apriViaggio, apriConcerto: apriConcerto, apriAllegato: apriAllegato,

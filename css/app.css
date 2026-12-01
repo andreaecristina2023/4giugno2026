@@ -319,6 +319,9 @@ details.passati[open] summary h2::after { content: ' ⌄'; }
 .allegato button small { color: var(--muschio); }
 .allegato .anteprima { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; vertical-align: middle; margin-right: 6px; background: var(--confine); }
 .allegato .togli { padding: 6px 9px; color: var(--muschio); border-left: 1.5px solid var(--confine); }
+.allegato button:first-child { flex: 1 1 auto; }
+.allegato .togli { flex: 0 0 auto; }
+.allegato .condividi { font-size: 17px; }
 .allega { display: inline-flex; align-items: center; padding: 6px 12px; border: 1.5px dashed var(--confine); border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--ardesia); cursor: pointer; }
 .visore-doc { overflow: auto; display: grid; gap: 10px; align-content: start; justify-items: center; min-height: 0; }
 .visore-doc img, .visore-doc canvas { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
