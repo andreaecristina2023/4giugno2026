@@ -34,7 +34,7 @@ public class SvegliaSuono extends Service {
 
     static final String AVVIA = "it.andreaecristina.casa.SUONO_AVVIA";
     static final String FERMA = "it.andreaecristina.casa.SUONO_FERMA";
-    static final String CANALE = "casa-sveglie-suono";
+    static final String CANALE = "casa-sveglie-schermo"; // canale nuovo: riparte con importanza massima
     static final int ID_NOTIFICA = 4242;
 
     private MediaPlayer player;
@@ -72,7 +72,9 @@ public class SvegliaSuono extends Service {
     private void canale() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null || nm.getNotificationChannel(CANALE) != null) return;
+        if (nm == null) return;
+        try { nm.deleteNotificationChannel("casa-sveglie-suono"); } catch (Exception ignored) { }
+        if (nm.getNotificationChannel(CANALE) != null) return;
         NotificationChannel ch = new NotificationChannel(CANALE, "Sveglie dei turni", NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription("Sveglie che seguono il turnario VVF (il suono lo fa A&C)");
         ch.setSound(null, null); // il suono lo suona il servizio
@@ -117,6 +119,7 @@ public class SvegliaSuono extends Service {
         if (FERMA.equals(a)) { fine(); return START_NOT_STICKY; }
         String nome = i == null || i.getStringExtra("nome") == null ? "Sveglia" : i.getStringExtra("nome");
         long t = i == null ? System.currentTimeMillis() : i.getLongExtra("t", System.currentTimeMillis());
+        accendiSchermo();
         Notification n = notifica(nome, t);
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID_NOTIFICA, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(ID_NOTIFICA, n);
@@ -254,7 +257,22 @@ public class SvegliaSuono extends Service {
         if (player != null) { try { player.stop(); } catch (Exception e) { /* niente */ } player.release(); player = null; }
     }
 
+    // accende lo schermo (anche a telefono bloccato) così compare la schermata della sveglia
+    private android.os.PowerManager.WakeLock schermo;
+    @SuppressWarnings("deprecation")
+    private void accendiSchermo() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm == null) return;
+            if (schermo != null && schermo.isHeld()) schermo.release();
+            schermo = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP | android.os.PowerManager.ON_AFTER_RELEASE, "aec:sveglia");
+            schermo.acquire(60 * 1000L);
+        } catch (Exception ignored) { }
+    }
+    private void rilasciaSchermo() { try { if (schermo != null && schermo.isHeld()) schermo.release(); } catch (Exception ignored) { } }
+
     private void fine() {
+        rilasciaSchermo();
         h.removeCallbacksAndMessages(null);
         fermaPlayer();
         ripristinaAscolto();
@@ -265,6 +283,7 @@ public class SvegliaSuono extends Service {
 
     @Override
     public void onDestroy() {
+        rilasciaSchermo();
         h.removeCallbacksAndMessages(null);
         fermaPlayer();
         ripristinaAscolto();
