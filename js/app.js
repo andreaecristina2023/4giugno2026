@@ -2523,7 +2523,7 @@
             '</div>' +
             (Native.isApp ? (function () {
               var lc = st.luce, tutte = (luci.dati && luci.dati.luci) || [];
-              return '<div class="suono-sveglia"><b>💡 Luce</b><div class="tipi tre-tasti" role="group" aria-label="Luce con la sveglia">' +
+              return '<div class="suono-sveglia"><b>💡 Luce</b> <span class="testo-muto">(solo sveglia del diurno)</span><div class="tipi tre-tasti" role="group" aria-label="Luce con la sveglia">' +
                 [['no', 'Niente'], ['insieme', '💡 Con la sveglia'], ['alba', '🌅 Alba']].map(function (o) { return '<button type="button" data-luce-sv="' + o[0] + '" style="--c:var(--ardesia)" aria-pressed="' + (lc.modo === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
                 (lc.modo === 'no' ? '' :
                   '<span class="aiuto">' + (lc.modo === 'alba' ? 'Prima della sveglia la luce si accende arancio al minimo e sale piano fino al bianco all\'ora della sveglia.' : 'Quando suona la sveglia la luce si accende in bianco.') + ' Serve il telefono sul Wi-Fi di casa (luci in modalità Wi-Fi); fuori casa la sveglia suona lo stesso.</span>' +

@@ -68,6 +68,9 @@ public class SvegliaTurno extends BroadcastReceiver {
         SvegliaSuono.avvia(c, nome == null || nome.isEmpty() ? "Sveglia" : nome, t);
     }
 
+    /** La luce si accende solo con la sveglia del turno diurno (non smonto, voli, prova). */
+    static boolean conLuce(String nome) { return nome != null && nome.startsWith("Diurno"); }
+
     /** Programma la prossima sveglia (eventi del turnario o posticipo). */
     static void programma(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
@@ -108,7 +111,7 @@ public class SvegliaTurno extends BroadcastReceiver {
         // luce "alba": parte qualche minuto prima (non per i posticipi)
         JSONObject luce = AlbaLuce.conf(c);
         long alba = quando - Math.max(1, luce.optInt("minuti", 10)) * 60000L;
-        if ("alba".equals(luce.optString("modo")) && quando != posticipo && alba > ora + 5000) {
+        if ("alba".equals(luce.optString("modo")) && quando != posticipo && conLuce(nome) && alba > ora + 5000) {
             ia.putExtra("t", quando);
             PendingIntent pa = PendingIntent.getBroadcast(c, 4210, ia, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             try {

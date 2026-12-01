@@ -126,7 +126,7 @@ public class SvegliaSuono extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         } catch (Exception e) { /* Android può non permetterlo: resta la notifica */ }
         suona();
-        if (!"Prova".equals(nome)) AlbaLuce.allaSveglia(this); // luce con la sveglia (se scelta), non nella prova del suono
+        if (SvegliaTurno.conLuce(nome)) AlbaLuce.allaSveglia(this); // luce solo con la sveglia del diurno (se scelta)
         h.removeCallbacksAndMessages(null);
         h.postDelayed(this::fine, 10 * 60 * 1000L); // dopo 10 minuti smette
         return START_NOT_STICKY;
