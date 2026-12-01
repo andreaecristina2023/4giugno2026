@@ -38,6 +38,11 @@ public class VpnAutomatico extends AccessibilityService {
     private final Handler h = new Handler(Looper.getMainLooper());
     private long ultimoClic = 0;
     private ConnectivityManager.NetworkCallback cb;
+    static volatile VpnAutomatico istanza;
+    // app del telefono che mostrano la schermata della chiamata
+    private static final List<String> DIALER = Arrays.asList("com.google.android.dialer", "com.android.dialer", "com.samsung.android.incallui", "com.android.incallui");
+    private static final List<String> TASTIERINO = Arrays.asList("tastierino", "keypad", "dialpad", "tastiera", "mostra tastierino", "show dialpad");
+    private static final String[] ID_CIFRE = { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" };
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("vpn", Context.MODE_PRIVATE); }
 
@@ -69,6 +74,7 @@ public class VpnAutomatico extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        istanza = this;
         prefs(this).edit().putLong("diag_servizio", System.currentTimeMillis()).apply();
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -93,6 +99,7 @@ public class VpnAutomatico extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        if (istanza == this) istanza = null;
         try { if (cb != null) ((ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(cb); } catch (Exception e) { /* niente */ }
         super.onDestroy();
     }
@@ -235,6 +242,98 @@ public class VpnAutomatico extends AccessibilityService {
         } else {
             performGlobalAction(GLOBAL_ACTION_HOME);
         }
+    }
+
+    // ---------- suffisso sulle chiamate: tocca le cifre sul tastierino della chiamata ----------
+    private long tastoId = 0;
+
+    /** Dopo "ritardo" ms tocca le cifre (es. "1") nella schermata della chiamata, aprendo il tastierino se serve. */
+    void tocca(final String cifre, long ritardo) {
+        if (cifre == null || cifre.isEmpty()) return;
+        final long id = ++tastoId;
+        h.postDelayed(() -> provaTasto(id, cifre, 0, 0, false), Math.max(500, ritardo));
+    }
+
+    private AccessibilityNodeInfo radiceChiamata() {
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && r.getPackageName() != null && DIALER.contains(r.getPackageName().toString())) return r;
+            }
+        } catch (Exception e) { /* niente */ }
+        AccessibilityNodeInfo r = getRootInActiveWindow();
+        return r != null && r.getPackageName() != null && DIALER.contains(r.getPackageName().toString()) ? r : null;
+    }
+
+    private void provaTasto(final long id, final String cifre, final int pos, final int giro, final boolean apertoIo) {
+        if (id != tastoId) return; // c'è una richiesta più nuova
+        SharedPreferences p = prefs(this);
+        if (pos >= cifre.length()) {
+            p.edit().putString("diag_tasto", "✓ toccato " + cifre + (apertoIo ? " (tastierino aperto e richiuso)" : "")).apply();
+            if (apertoIo) h.postDelayed(() -> { AccessibilityNodeInfo r = radiceChiamata(); AccessibilityNodeInfo t = r == null ? null : cercaTastierino(r); if (t != null) clic(t); }, 600);
+            return;
+        }
+        AccessibilityNodeInfo root = radiceChiamata();
+        if (root == null) {
+            if (giro < 12) h.postDelayed(() -> provaTasto(id, cifre, pos, giro + 1, apertoIo), 700);
+            else p.edit().putString("diag_tasto", "schermata della chiamata non trovata").apply();
+            return;
+        }
+        AccessibilityNodeInfo k = cercaCifra(root, cifre.charAt(pos));
+        if (k != null && clic(k)) {
+            h.postDelayed(() -> provaTasto(id, cifre, pos + 1, 0, apertoIo), 350);
+            return;
+        }
+        if (k == null && !apertoIo) {
+            AccessibilityNodeInfo t = cercaTastierino(root);
+            if (t != null && clic(t)) { h.postDelayed(() -> provaTasto(id, cifre, pos, giro + 1, true), 700); return; }
+        }
+        if (giro < 12) h.postDelayed(() -> provaTasto(id, cifre, pos, giro + 1, apertoIo), 700);
+        else p.edit().putString("diag_tasto", "tasto " + cifre.charAt(pos) + " non trovato").putString("diag_schermata", riassunto(root)).apply();
+    }
+
+    private static boolean clic(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo c = n;
+        while (c != null && !c.isClickable()) c = c.getParent();
+        return c != null && c.isEnabled() && c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    }
+
+    /** Tasto della cifra sul tastierino: per id (es. "…/one") o per testo/descrizione uguale alla cifra. */
+    private static AccessibilityNodeInfo cercaCifra(AccessibilityNodeInfo root, char cifra) {
+        String idCifra = cifra >= '0' && cifra <= '9' ? ID_CIFRE[cifra - '0'] : cifra == '*' ? "star" : cifra == '#' ? "pound" : "";
+        String t = String.valueOf(cifra);
+        AccessibilityNodeInfo perTesto = null;
+        ArrayDeque<AccessibilityNodeInfo> coda = new ArrayDeque<>();
+        coda.add(root);
+        int visti = 0;
+        while (!coda.isEmpty() && visti++ < 800) {
+            AccessibilityNodeInfo n = coda.poll();
+            if (n == null) continue;
+            if (n.isVisibleToUser()) {
+                String id = n.getViewIdResourceName();
+                if (id != null && !idCifra.isEmpty() && id.endsWith("/" + idCifra)) return n;
+                if (perTesto == null && (t.equals(testo(n)) || testo(n).startsWith(t + ",") || testo(n).startsWith(t + " "))) perTesto = n;
+            }
+            for (int i = 0; i < n.getChildCount(); i++) coda.add(n.getChild(i));
+        }
+        return perTesto;
+    }
+
+    private static AccessibilityNodeInfo cercaTastierino(AccessibilityNodeInfo root) {
+        ArrayDeque<AccessibilityNodeInfo> coda = new ArrayDeque<>();
+        coda.add(root);
+        int visti = 0;
+        while (!coda.isEmpty() && visti++ < 800) {
+            AccessibilityNodeInfo n = coda.poll();
+            if (n == null) continue;
+            if (n.isVisibleToUser()) {
+                String id = n.getViewIdResourceName();
+                if (TASTIERINO.contains(testo(n))) return n;
+                if (id != null && id.toLowerCase(Locale.ROOT).contains("dialpad") && n.isClickable()) return n;
+            }
+            for (int i = 0; i < n.getChildCount(); i++) coda.add(n.getChild(i));
+        }
+        return null;
     }
 
     @Override

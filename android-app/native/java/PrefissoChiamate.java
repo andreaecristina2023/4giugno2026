@@ -1,7 +1,9 @@
 package it.andreaecristina.casa;
 
 import android.app.role.RoleManager;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
@@ -17,8 +19,9 @@ import org.json.JSONObject;
  * se il prefisso è attivo, al numero italiano si toglie il +39 e si mette davanti il prefisso (es. 41460039).
  * Restano invariati: numeri di emergenza e brevi (112, 115, 1515…), numeri verdi (800, 803),
  * numeri esteri e quelli che hanno già il prefisso.
- * Dopo la risposta può digitare un suffisso (es. "1") dopo una o più pause (ogni pausa "," ≈ 2-3 s, dipende dal telefono).
- * Stato in SharedPreferences "CapacitorStorage", chiave "prefisso": { attivo: bool, prefisso: "41460039", suffisso: "1", pause: 1 }.
+ * Suffisso (es. "1"): Android toglie le cifre dopo la pausa ai numeri reindirizzati, quindi lo "tocca" l'app
+ * A&C VPN (Accessibilità) sul tastierino della chiamata, qualche secondo dopo l'avvio.
+ * Stato in SharedPreferences "CapacitorStorage", chiave "prefisso": { attivo: bool, prefisso: "41460039", suffisso: "1", secondi: 6 }.
  */
 public class PrefissoChiamate extends CallRedirectionService {
 
@@ -46,7 +49,8 @@ public class PrefissoChiamate extends CallRedirectionService {
         return o.has("suffisso") ? o.optString("suffisso", "").replaceAll("[^0-9*#]", "") : "1";
     }
 
-    static int pause(Context c) { return Math.max(1, Math.min(5, conf(c).optInt("pause", 1))); }
+    /** Secondi dall'avvio della chiamata prima di toccare il suffisso. */
+    static int secondi(Context c) { return Math.max(2, Math.min(30, conf(c).optInt("secondi", 6))); }
 
     static boolean andrea(Context c) { return ComandiTelefono.configurazione(c).optBoolean("andrea", false); }
 
@@ -64,7 +68,7 @@ public class PrefissoChiamate extends CallRedirectionService {
 
     static void imposta(Context c, Boolean attivo, String prefisso) { imposta(c, attivo, prefisso, null, null); }
 
-    static void imposta(Context c, Boolean attivo, String prefisso, String suffisso, Integer pause) {
+    static void imposta(Context c, Boolean attivo, String prefisso, String suffisso, Integer secondi) {
         try {
             JSONObject o = conf(c);
             if (attivo != null) o.put("attivo", attivo.booleanValue());
@@ -73,7 +77,7 @@ public class PrefissoChiamate extends CallRedirectionService {
                 o.put("prefisso", p.isEmpty() ? PREDEFINITO : p);
             }
             if (suffisso != null) o.put("suffisso", suffisso.replaceAll("[^0-9*#]", ""));
-            if (pause != null) o.put("pause", Math.max(1, Math.min(5, pause.intValue())));
+            if (secondi != null) o.put("secondi", Math.max(2, Math.min(30, secondi.intValue())));
             prefs(c).edit().putString("prefisso", o.toString()).commit();
         } catch (Exception ignored) { }
     }
@@ -87,14 +91,14 @@ public class PrefissoChiamate extends CallRedirectionService {
             o.put("attivo", attivo(c));
             o.put("prefisso", prefisso(c));
             o.put("suffisso", suffisso(c));
-            o.put("pause", pause(c));
+            o.put("secondi", secondi(c));
         } catch (Exception ignored) { }
         return o;
     }
 
     /**
      * Numero da chiamare con il prefisso, oppure null se va lasciato com'è.
-     * Esempi (prefisso 41460039): +39 338 725 6343 → 414600393387256343,1 (con suffisso 1); 0543 410853 → 414600390543410853; 112 → null; 800 123456 → null.
+     * Esempi (prefisso 41460039): +39 338 725 6343 → 414600393387256343; 0543 410853 → 414600390543410853; 112 → null; 800 123456 → null.
      */
     static String converti(Context c, String numero, String prefisso) {
         if (numero == null) return null;
@@ -113,11 +117,20 @@ public class PrefissoChiamate extends CallRedirectionService {
             TelephonyManager tm = c.getSystemService(TelephonyManager.class);
             if (tm != null && Build.VERSION.SDK_INT >= 29 && tm.isEmergencyNumber(n)) return null;
         } catch (Exception ignored) { }
+        return prefisso + n;
+    }
+
+    /** Chiede ad A&C VPN di toccare il suffisso sul tastierino della chiamata dopo qualche secondo. */
+    static void chiediTasto(Context c) {
         String suf = suffisso(c);
-        if (suf.isEmpty()) return prefisso + n;
-        StringBuilder attesa = new StringBuilder();
-        for (int i = 0; i < pause(c); i++) attesa.append(',');
-        return prefisso + n + attesa + suf;
+        if (suf.isEmpty()) return;
+        try {
+            Intent r = new Intent(ComandiTelefono.PKG_VPN + ".RICHIESTA");
+            r.setComponent(new ComponentName(ComandiTelefono.PKG_VPN, ComandiTelefono.PKG_VPN + ".Richiesta"));
+            r.putExtra("azione", "tasto").putExtra("cifre", suf).putExtra("ritardo", secondi(c) * 1000L);
+            r.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
+            c.sendBroadcast(r, "it.andreaecristina.casa.permission.VPN");
+        } catch (Exception ignored) { }
     }
 
     @Override
@@ -131,6 +144,7 @@ public class PrefissoChiamate extends CallRedirectionService {
             String nuovo = converti(c, handle.getSchemeSpecificPart(), prefisso(c));
             if (nuovo == null) { placeCallUnmodified(); return; }
             redirectCall(Uri.fromParts("tel", nuovo, null), initialPhoneAccount, false);
+            chiediTasto(c);
         } catch (Exception e) {
             placeCallUnmodified();
         }

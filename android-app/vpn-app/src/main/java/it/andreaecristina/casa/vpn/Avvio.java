@@ -48,7 +48,8 @@ public class Avvio extends Activity {
             + "Ultima richiesta da A&C: " + ora(sp.getLong("diag_richiesta", 0)) + " (" + sp.getString("diag_azione", "-") + ")\n"
             + "Ultima schermata vista: " + sp.getString("diag_pacchetto", "-") + " alle " + ora(sp.getLong("diag_evento", 0)) + "\n"
             + "VPN adesso: " + (VpnAutomatico.vpnAttiva(this) ? "collegata" : "non collegata") + "\n"
-            + "Esito: " + sp.getString("diag_esito", "-") + "\n\n"
+            + "Esito: " + sp.getString("diag_esito", "-") + "\n"
+            + "Suffisso chiamate: " + ora(sp.getLong("diag_tasto_richiesta", 0)) + " → " + sp.getString("diag_tasto", "-") + "\n\n"
             + sp.getString("diag_schermata", ""));
         l.addView(d);
         ScrollView sc = new ScrollView(this);

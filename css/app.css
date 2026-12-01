@@ -511,6 +511,7 @@ dialog.camera-guida::backdrop { background: #000; }
 .rotazione-rapida + .rotazione-rapida { margin-top: 8px; }
 .rotazione-rapida.dns .dns-host { grid-column: 1 / -1; }
 .rotazione-rapida.prefisso .campo-tris { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.rotazione-rapida.prefisso .prefisso-nota { grid-column: 1 / -1; margin: 0; font-size: 0.85em; }
 .passi { padding-left: 20px; margin: 0 0 10px; display: grid; gap: 8px; }
 .giorni-sv { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .giorni-sv .chip[data-g] { width: 40px; justify-content: center; padding: 6px 0; }

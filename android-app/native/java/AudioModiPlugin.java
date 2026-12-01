@@ -467,11 +467,11 @@ public class AudioModiPlugin extends Plugin {
         try { call.resolve(JSObject.fromJSONObject(PrefissoChiamate.stato(getContext()))); } catch (Exception e) { call.reject(e.getMessage()); }
     }
 
-    /** { attivo?: bool, prefisso?: "41460039", suffisso?: "1", pause?: 1..5 } */
+    /** { attivo?: bool, prefisso?: "41460039", suffisso?: "1", secondi?: 2..30 } */
     @PluginMethod
     public void prefissoImposta(PluginCall call) {
         PrefissoChiamate.imposta(getContext(), call.getData().has("attivo") ? call.getBoolean("attivo") : null, call.getString("prefisso", null),
-            call.getString("suffisso", null), call.getData().has("pause") ? call.getInt("pause") : null);
+            call.getString("suffisso", null), call.getData().has("secondi") ? call.getInt("secondi") : null);
         rispondi(call, PrefissoChiamate.stato(getContext()));
     }
 
