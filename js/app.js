@@ -2272,7 +2272,9 @@
       })() : '') +
       (isAndrea() && Native.isApp ? '<div class="rotazione-rapida prefisso"><span><b>📞 Prefisso sulle chiamate</b><span class="testo-muto" id="pref-stato">…</span></span>' +
         '<span class="tipi due-tasti" role="group" aria-label="Prefisso sulle chiamate"><button type="button" data-pref="1" style="--c:var(--sangiovese)">Sì</button><button type="button" data-pref="0" style="--c:var(--sangiovese)">No</button></span>' +
-        '<label class="campo">Prefisso<input type="text" name="prefisso" inputmode="numeric" maxlength="16" placeholder="41460039"></label></div>' : '') +
+        '<div class="campo-tris"><label class="campo">Prefisso<input type="text" name="prefisso" inputmode="numeric" maxlength="16" placeholder="41460039"></label>' +
+        '<label class="campo">Poi digita<input type="text" name="suffisso" inputmode="tel" maxlength="8" placeholder="niente"></label>' +
+        '<label class="campo">Dopo<select name="pause"><option value="1">≈ 3 s</option><option value="2">≈ 6 s</option><option value="3">≈ 9 s</option><option value="4">≈ 12 s</option></select></label></div></div>' : '') +
       (isAndrea() ? '<div class="rotazione-rapida"><span><b>VPN FortiClient</b><span class="testo-muto" id="vpn-stato">…</span></span><button type="button" class="btn piccolo" data-forti>VPN</button></div><div class="vpn-auto" id="vpn-auto"></div>' : '') +
       (Native.isApp ? '<div class="rotazione-rapida dns"><span><b>DNS privato</b><span class="testo-muto" id="dns-stato">…</span></span>' +
         '<span class="tipi due-tasti" role="group" aria-label="DNS privato"><button type="button" data-dns="host" style="--c:var(--ardesia)">Attivo</button><button type="button" data-dns="off" style="--c:var(--ardesia)">Disattivato</button></span>' +
@@ -2338,18 +2340,26 @@
       var el = $('#pref-stato', f); if (!el) return;
       if (!st.disponibile) { el.textContent = 'Serve Android 10 o successivo'; return; }
       if (campoPref && document.activeElement !== campoPref) campoPref.value = st.prefisso || '';
+      var cs = $('[name=suffisso]', f), cp = $('[name=pause]', f);
+      if (cs && document.activeElement !== cs) cs.value = st.suffisso != null ? st.suffisso : '1';
+      if (cp) cp.value = String(st.pause || 1);
       el.textContent = st.attivo ? 'Attivo: le chiamate partono con ' + st.prefisso + ' (tranne emergenze e numeri verdi)'
         : st.acceso && !st.ruolo ? 'Manca il permesso: tocca Sì' : 'Disattivato';
+      if (st.attivo && st.suffisso) el.textContent += ', poi digita ' + st.suffisso;
       f.querySelectorAll('[data-pref]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.dataset.pref === '1') === !!st.attivo)); });
     }
     if (campoPref) {
       Native.audio.prefissoStato().then(segnaPref).catch(function () { var el = $('#pref-stato', f); if (el) el.textContent = 'Aggiorna l\'app per usarlo'; });
-      campoPref.onchange = function () { Native.audio.prefissoImposta({ prefisso: campoPref.value.trim() }).then(segnaPref).catch(function (e) { toast(e.message); }); };
+      var salvaPref = function () {
+        Native.audio.prefissoImposta({ prefisso: campoPref.value.trim(), suffisso: $('[name=suffisso]', f).value.trim(), pause: +$('[name=pause]', f).value })
+          .then(segnaPref).catch(function (e) { toast(e.message); });
+      };
+      campoPref.onchange = salvaPref; $('[name=suffisso]', f).onchange = salvaPref; $('[name=pause]', f).onchange = salvaPref;
       f.querySelectorAll('[data-pref]').forEach(function (b) {
         b.onclick = function () {
           var on = b.dataset.pref === '1', pr = campoPref.value.trim();
           datiWidgetComandi();
-          Native.audio.prefissoImposta({ attivo: on, prefisso: pr }).then(function (st) {
+          Native.audio.prefissoImposta({ attivo: on, prefisso: pr, suffisso: $('[name=suffisso]', f).value.trim(), pause: +$('[name=pause]', f).value }).then(function (st) {
             if (!on || st.ruolo) return st;
             toast('Scegli A&C come app per il reindirizzamento delle chiamate');
             return Native.audio.prefissoRuolo();

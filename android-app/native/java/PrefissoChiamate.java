@@ -17,7 +17,8 @@ import org.json.JSONObject;
  * se il prefisso è attivo, al numero italiano si toglie il +39 e si mette davanti il prefisso (es. 41460039).
  * Restano invariati: numeri di emergenza e brevi (112, 115, 1515…), numeri verdi (800, 803),
  * numeri esteri e quelli che hanno già il prefisso.
- * Stato in SharedPreferences "CapacitorStorage", chiave "prefisso": { attivo: bool, prefisso: "41460039" }.
+ * Dopo la risposta può digitare un suffisso (es. "1") dopo una o più pause (ogni pausa "," ≈ 2-3 s, dipende dal telefono).
+ * Stato in SharedPreferences "CapacitorStorage", chiave "prefisso": { attivo: bool, prefisso: "41460039", suffisso: "1", pause: 1 }.
  */
 public class PrefissoChiamate extends CallRedirectionService {
 
@@ -39,6 +40,14 @@ public class PrefissoChiamate extends CallRedirectionService {
         return p.isEmpty() ? PREDEFINITO : p;
     }
 
+    /** Suffisso da digitare dopo la risposta ("" = nessuno). */
+    static String suffisso(Context c) {
+        JSONObject o = conf(c);
+        return o.has("suffisso") ? o.optString("suffisso", "").replaceAll("[^0-9*#]", "") : "1";
+    }
+
+    static int pause(Context c) { return Math.max(1, Math.min(5, conf(c).optInt("pause", 1))); }
+
     static boolean andrea(Context c) { return ComandiTelefono.configurazione(c).optBoolean("andrea", false); }
 
     static boolean disponibile() { return Build.VERSION.SDK_INT >= 29; }
@@ -53,7 +62,9 @@ public class PrefissoChiamate extends CallRedirectionService {
     /** Il prefisso viene davvero aggiunto: interruttore acceso, telefono di Andrea e ruolo concesso. */
     static boolean attivo(Context c) { return conf(c).optBoolean("attivo", false) && andrea(c) && ruolo(c); }
 
-    static void imposta(Context c, Boolean attivo, String prefisso) {
+    static void imposta(Context c, Boolean attivo, String prefisso) { imposta(c, attivo, prefisso, null, null); }
+
+    static void imposta(Context c, Boolean attivo, String prefisso, String suffisso, Integer pause) {
         try {
             JSONObject o = conf(c);
             if (attivo != null) o.put("attivo", attivo.booleanValue());
@@ -61,6 +72,8 @@ public class PrefissoChiamate extends CallRedirectionService {
                 String p = prefisso.replaceAll("[^0-9]", "");
                 o.put("prefisso", p.isEmpty() ? PREDEFINITO : p);
             }
+            if (suffisso != null) o.put("suffisso", suffisso.replaceAll("[^0-9*#]", ""));
+            if (pause != null) o.put("pause", Math.max(1, Math.min(5, pause.intValue())));
             prefs(c).edit().putString("prefisso", o.toString()).commit();
         } catch (Exception ignored) { }
     }
@@ -73,16 +86,20 @@ public class PrefissoChiamate extends CallRedirectionService {
             o.put("acceso", conf(c).optBoolean("attivo", false));
             o.put("attivo", attivo(c));
             o.put("prefisso", prefisso(c));
+            o.put("suffisso", suffisso(c));
+            o.put("pause", pause(c));
         } catch (Exception ignored) { }
         return o;
     }
 
     /**
      * Numero da chiamare con il prefisso, oppure null se va lasciato com'è.
-     * Esempi (prefisso 41460039): +39 338 725 6343 → 414600393387256343; 0543 410853 → 414600390543410853; 112 → null; 800 123456 → null.
+     * Esempi (prefisso 41460039): +39 338 725 6343 → 414600393387256343,1 (con suffisso 1); 0543 410853 → 414600390543410853; 112 → null; 800 123456 → null.
      */
     static String converti(Context c, String numero, String prefisso) {
         if (numero == null) return null;
+        // numero con cifre già da digitare dopo la risposta (es. interno "…,23"): resta com'è
+        if (numero.indexOf(',') >= 0 || numero.indexOf(';') >= 0 || numero.indexOf('p') >= 0 || numero.indexOf('w') >= 0) return null;
         String n = numero.replaceAll("[^0-9+*#]", "");
         if (n.isEmpty() || n.contains("*") || n.contains("#")) return null; // codici del telefono (es. *#06#)
         if (n.startsWith("+39")) n = n.substring(3);
@@ -96,7 +113,11 @@ public class PrefissoChiamate extends CallRedirectionService {
             TelephonyManager tm = c.getSystemService(TelephonyManager.class);
             if (tm != null && Build.VERSION.SDK_INT >= 29 && tm.isEmergencyNumber(n)) return null;
         } catch (Exception ignored) { }
-        return prefisso + n;
+        String suf = suffisso(c);
+        if (suf.isEmpty()) return prefisso + n;
+        StringBuilder attesa = new StringBuilder();
+        for (int i = 0; i < pause(c); i++) attesa.append(',');
+        return prefisso + n + attesa + suf;
     }
 
     @Override
