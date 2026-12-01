@@ -387,6 +387,18 @@ details.passati[open] summary h2::after { content: ' ⌄'; }
 @media (max-width: 440px) { .tappa-testa { grid-template-columns: 1fr 1fr; } .tappa-due { grid-template-columns: 1fr 1fr; } }
 
 .doc-miniatura{float:left;width:44px;height:44px;object-fit:cover;border-radius:8px;margin-right:10px}
+/* riquadro documento: miniatura fissa a sinistra, testo a destra, ⤴ condividi sul bordo */
+.doc-avvolto { position: relative; min-width: 0; }
+.doc-avvolto .doc-riga { padding-right: 60px; min-width: 0; overflow-wrap: anywhere; }
+.doc-riga.con-foto { grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: center; }
+.doc-riga.con-foto .doc-miniatura { float: none; grid-column: 1; grid-row: 1 / span 2; width: 56px; height: 56px; margin: 0; }
+.doc-riga.con-foto > span { grid-column: 2; }
+.doc-condividi { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--confine); background: var(--intonaco); color: inherit; font-size: 19px; cursor: pointer; }
+/* la riga del file nei moduli non allarga più il foglio */
+.allegati { min-width: 0; max-width: 100%; }
+.allegato { display: flex; width: 100%; }
+.allegato button:first-child { min-width: 0; }
+dialog .campi, dialog .campo-modo, dialog .campo { min-width: 0; }
 
 .lista-spesa .spesa-riga { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
 .lista-spesa .spunta { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 2px solid currentColor; background: none; font-weight: 700; }

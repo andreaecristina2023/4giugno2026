@@ -113,6 +113,18 @@ var Viaggi = (function () {
   function nomeConEstensione(nome, tipo) {
     return /\.[a-z0-9]{2,5}$/i.test(nome) ? nome : nome + (/pdf/.test(tipo) ? '.pdf' : /png/.test(tipo) ? '.png' : /^image\//.test(tipo) ? '.jpg' : '');
   }
+  function condividiAllegati(l) {
+    if (!l.length) { ui.toast('Nessun file da condividere'); return Promise.resolve(); }
+    ui.toast(l.length === 1 ? 'Preparo il file…' : 'Preparo ' + l.length + ' file…');
+    return Promise.all(l.map(function (a) { return blobAllegato(a.id, a.mime).then(function (b) { return { blob: b, nome: nomeConEstensione(a.nome, b.type || a.mime || '') }; }); }))
+      .then(function (files) { return Native.condividiFile(files); })
+      .catch(function (e) { ui.toast(e.message === 'Failed to fetch' ? 'Serve la connessione la prima volta' : e.message); });
+  }
+  function bottoneCondividi(allegati) {
+    if (!allegati || !allegati.length || !(window.Native && (Native.isApp || navigator.canShare))) return '';
+    var l = allegati.map(function (a) { return { id: a.id, nome: a.nome, mime: a.mime || '' }; });
+    return '<button type="button" class="doc-condividi" data-condividi-lista="' + ui.esc(JSON.stringify(l)) + '" aria-label="Condividi ' + (l.length === 1 ? 'il file' : 'i ' + l.length + ' file') + '">⤴</button>';
+  }
   function condividiAllegato(id, nome, mime) {
     ui.toast('Preparo il file…');
     return blobAllegato(id, mime).then(function (b) { return Native.condividiFile(b, nomeConEstensione(nome, b.type || mime || '')); })
@@ -936,15 +948,16 @@ var Viaggi = (function () {
       ui = u;
       // ⤴ accanto a ogni allegato: condivide il file vero (scaricato se serve)
       document.addEventListener('click', function (e) {
-        var b = e.target.closest && e.target.closest('[data-condividi-allegato]');
+        var b = e.target.closest && e.target.closest('[data-condividi-allegato],[data-condividi-lista]');
         if (!b) return;
         e.preventDefault(); e.stopPropagation();
+        if (b.dataset.condividiLista) { var l = []; try { l = JSON.parse(b.dataset.condividiLista); } catch (x) { l = []; } condividiAllegati(l); return; }
         condividiAllegato(b.dataset.condividiAllegato, b.dataset.nome, b.dataset.mime);
       }, true);
     },
     disegnaMappa: disegnaMappa,
     htmlElenco: htmlElenco, htmlDettaglio: htmlDettaglio, htmlConcerti: htmlConcerti, htmlArchivio: htmlArchivio,
-    apriViaggio: apriViaggio, apriConcerto: apriConcerto, apriAllegato: apriAllegato,
+    bottoneCondividi: bottoneCondividi, apriViaggio: apriViaggio, apriConcerto: apriConcerto, apriAllegato: apriAllegato,
     click: click, change: change, prossimi: prossimi, intervallo: intervallo, eventiSveglieVoli: eventiSveglieVoli,
     allega: allega, togli: togli, htmlAllegati: htmlAllegati, anteprime: anteprime,
     blobAllegato: blobAllegato, docPersonale: docPersonale, fotoPersonali: fotoPersonali,

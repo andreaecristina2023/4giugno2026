@@ -258,13 +258,15 @@ var Native = (function () {
   };
 
   // condividi un file (Blob) col menu di condivisione: nell'app quello di Android, nel browser quello del sistema
+  function base64(blob) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = ko; r.readAsDataURL(blob); }); }
   function condividiFile(blob, nome) {
+    var lista = Array.isArray(blob) ? blob : [{ blob: blob, nome: nome }];
     if (isApp && AudioPl && AudioPl.condividiFile) {
-      return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = ko; r.readAsDataURL(blob); })
-        .then(function (b64) { return AudioPl.condividiFile({ dati: b64, mime: blob.type || 'application/octet-stream', nome: nome }); });
+      return Promise.all(lista.map(function (x) { return base64(x.blob).then(function (b) { return { dati: b, mime: x.blob.type || 'application/octet-stream', nome: x.nome }; }); }))
+        .then(function (files) { return AudioPl.condividiFile({ files: files }); });
     }
-    var f = new File([blob], nome, { type: blob.type || 'application/octet-stream' });
-    if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function (e) { if (e && e.name === 'AbortError') return; throw e; });
+    var fs = lista.map(function (x) { return new File([x.blob], x.nome, { type: x.blob.type || 'application/octet-stream' }); });
+    if (navigator.canShare && navigator.canShare({ files: fs })) return navigator.share({ files: fs, title: lista[0].nome }).catch(function (e) { if (e && e.name === 'AbortError') return; throw e; });
     return Promise.reject(new Error('Questo browser non sa condividere file: usa ⤓ per scaricarlo'));
   }
   return { isApp: isApp, condividiFile: condividiFile, audio: audio, luci: luci, tv: tv, naviga: naviga, linkNaviga: linkNaviga, urlNaviga: urlNaviga, permesso: permesso, aggiorna: aggiorna, notificaSubito: notificaSubito, creaCanale: creaCanale, aggiornaFoto: aggiornaFoto };

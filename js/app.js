@@ -726,14 +726,14 @@
     }
     function docRiga(d) {
       var pf = (d.allegati || []).filter(function (a) { return /^image\//.test(a.mime || ''); })[0];
-      return '<button type="button" class="sotto-card doc-riga" data-doc-modifica="' + esc(d.id) + '">' + (pf ? '<img class="doc-miniatura" data-anteprima="' + esc(pf.id) + '" data-mime="' + esc(pf.mime) + '" alt="" src="">' : '') + '<span class="sc-titolo">' + esc(d.tipo || 'Documento') + (d.numero ? ' · ' + esc(d.numero) : '') + (d.allegati && d.allegati.length ? ' · 🖼 ' + d.allegati.length : '') + '</span>' +
-        (d.scadenza ? '<span class="sc-riga">Scade ' + esc(d.scadenza) + (d.rilasciatoDa ? ' · ' + esc(d.rilasciatoDa) : '') + '</span>' : (d.rilasciatoDa ? '<span class="sc-riga">' + esc(d.rilasciatoDa) + '</span>' : '')) + '</button>';
+      return '<div class="doc-avvolto">' + '<button type="button" class="sotto-card doc-riga' + (pf ? ' con-foto' : '') + '" data-doc-modifica="' + esc(d.id) + '">' + (pf ? '<img class="doc-miniatura" data-anteprima="' + esc(pf.id) + '" data-mime="' + esc(pf.mime) + '" alt="" src="">' : '') + '<span class="sc-titolo">' + esc(d.tipo || 'Documento') + (d.numero ? ' · ' + esc(d.numero) : '') + (d.allegati && d.allegati.length ? ' · 🖼 ' + d.allegati.length : '') + '</span>' +
+        (d.scadenza ? '<span class="sc-riga">Scade ' + esc(d.scadenza) + (d.rilasciatoDa ? ' · ' + esc(d.rilasciatoDa) : '') + '</span>' : (d.rilasciatoDa ? '<span class="sc-riga">' + esc(d.rilasciatoDa) + '</span>' : '')) + '</button>' + Viaggi.bottoneCondividi(d.allegati) + '</div>';
     }
   function filePersonali() { var l = (Store.settings().anagrafica || {}).file; return Array.isArray(l) ? l : []; }
   function fileRiga(x) {
     var n = (x.allegati || []).length, pdf = (x.allegati || []).some(function (a) { return /pdf/.test(a.mime || ''); });
-    return '<button type="button" class="sotto-card doc-riga" data-file-apri="' + esc(x.id) + '"><span class="sc-titolo">' + (pdf ? '📄 ' : '📎 ') + esc(x.titolo || x.tipo || 'File') + '</span>' +
-      '<span class="sc-riga">' + esc([x.tipo, x.data ? C.dataBreve(x.data) : '', n ? n + (n === 1 ? ' file' : ' file') : 'nessun file'].filter(Boolean).join(' · ')) + '</span></button>';
+    return '<div class="doc-avvolto"><button type="button" class="sotto-card doc-riga" data-file-apri="' + esc(x.id) + '"><span class="sc-titolo">' + (pdf ? '📄 ' : '📎 ') + esc(x.titolo || x.tipo || 'File') + '</span>' +
+      '<span class="sc-riga">' + esc([x.tipo, x.data ? C.dataBreve(x.data) : '', n ? n + (n === 1 ? ' file' : ' file') : 'nessun file'].filter(Boolean).join(' · ')) + '</span></button>' + Viaggi.bottoneCondividi(x.allegati) + '</div>';
   }
   function areaPersonale(nome) {
     var a = Store.settings().anagrafica || {}, docs = (Array.isArray(a.documenti) ? a.documenti : []).filter(function (d) { return (d.persona || 'Andrea') === nome; });

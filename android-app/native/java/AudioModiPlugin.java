@@ -304,22 +304,35 @@ public class AudioModiPlugin extends Plugin {
     /** Condivide un file (base64) col menu di Android: WhatsApp, mail, Drive… */
     @PluginMethod
     public void condividiFile(PluginCall call) {
-        String dati = call.getString("dati", ""), mime = call.getString("mime", "application/octet-stream");
-        String nome = call.getString("nome", "allegato").replaceAll("[\\\\/:*?\"<>|]", "_");
-        if (dati.isEmpty()) { call.reject("File vuoto"); return; }
         try {
+            org.json.JSONArray lista = call.getData().optJSONArray("files");
+            if (lista == null) lista = new org.json.JSONArray().put(new JSONObject().put("dati", call.getString("dati", "")).put("mime", call.getString("mime", "")).put("nome", call.getString("nome", "allegato")));
             java.io.File dir = new java.io.File(getContext().getCacheDir(), "condivisi");
             java.io.File[] vecchi = dir.listFiles();
             if (vecchi != null) for (java.io.File f : vecchi) if (System.currentTimeMillis() - f.lastModified() > 3600000L) f.delete();
             dir.mkdirs();
-            java.io.File f = new java.io.File(dir, nome);
-            try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(android.util.Base64.decode(dati, android.util.Base64.DEFAULT)); }
-            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), "it.andreaecristina.casa.condividi", f);
-            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND)
-                .setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri).putExtra(android.content.Intent.EXTRA_SUBJECT, nome)
-                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            i.setClipData(android.content.ClipData.newRawUri(nome, uri));
-            android.content.Intent scelta = android.content.Intent.createChooser(i, "Condividi " + nome).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            java.util.ArrayList<android.net.Uri> uris = new java.util.ArrayList<>();
+            String mime = null, primo = "allegato";
+            for (int k = 0; k < lista.length(); k++) {
+                JSONObject x = lista.getJSONObject(k);
+                String dati = x.optString("dati"), m = x.optString("mime", "application/octet-stream");
+                String nome = x.optString("nome", "allegato").replaceAll("[\\\\/:*?\"<>|]", "_");
+                if (dati.isEmpty()) continue;
+                java.io.File f = new java.io.File(dir, nome);
+                try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(android.util.Base64.decode(dati, android.util.Base64.DEFAULT)); }
+                uris.add(androidx.core.content.FileProvider.getUriForFile(getContext(), "it.andreaecristina.casa.condividi", f));
+                if (k == 0) primo = nome;
+                mime = mime == null ? m : (mime.equals(m) ? mime : (mime.split("/")[0].equals(m.split("/")[0]) ? mime.split("/")[0] + "/*" : "*/*"));
+            }
+            if (uris.isEmpty()) { call.reject("File vuoto"); return; }
+            android.content.Intent i;
+            if (uris.size() == 1) i = new android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, uris.get(0));
+            else i = new android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris);
+            i.setType(mime).putExtra(android.content.Intent.EXTRA_SUBJECT, primo).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            android.content.ClipData clip = android.content.ClipData.newRawUri(primo, uris.get(0));
+            for (int k = 1; k < uris.size(); k++) clip.addItem(new android.content.ClipData.Item(uris.get(k)));
+            i.setClipData(clip);
+            android.content.Intent scelta = android.content.Intent.createChooser(i, uris.size() == 1 ? "Condividi " + primo : "Condividi " + uris.size() + " file").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(scelta);
             call.resolve();
         } catch (Exception e) { call.reject(e.getMessage()); }
