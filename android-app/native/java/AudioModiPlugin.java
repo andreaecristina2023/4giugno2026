@@ -6,6 +6,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import androidx.activity.result.ActivityResult;
 
@@ -15,7 +17,7 @@ import org.json.JSONObject;
  * Ponte dal sito ai comandi del telefono (vedi ComandiTelefono): modi audio, rotazione schermo,
  * VPN FortiClient e DNS privato. Dopo ogni comando ridisegna il widget "A&C Comandi".
  */
-@CapacitorPlugin(name = "AudioModi")
+@CapacitorPlugin(name = "AudioModi", permissions = { @Permission(strings = { android.Manifest.permission.CALL_PHONE }, alias = "telefono") })
 public class AudioModiPlugin extends Plugin {
 
     private void rispondi(PluginCall call, JSONObject stato) {
@@ -461,6 +463,21 @@ public class AudioModiPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Permesso "Telefono" (CALL_PHONE): il tasto 📞 del widget chiama subito invece di aprire il tastierino. */
+    @PluginMethod
+    public void permessoChiamate(PluginCall call) {
+        if (getPermissionState("telefono") == com.getcapacitor.PermissionState.GRANTED) { permessoChiamateFatto(call); return; }
+        requestPermissionForAlias("telefono", call, "permessoChiamateFatto");
+    }
+
+    @PermissionCallback
+    private void permessoChiamateFatto(PluginCall call) {
+        RifiutiWidget.aggiornaTutti(getContext());
+        JSObject r = new JSObject();
+        r.put("concesso", getPermissionState("telefono") == com.getcapacitor.PermissionState.GRANTED);
+        call.resolve(r);
+    }
+
     // ---------- prefisso automatico sulle chiamate (PrefissoChiamate) ----------
     @PluginMethod
     public void prefissoStato(PluginCall call) {
@@ -495,6 +512,7 @@ public class AudioModiPlugin extends Plugin {
     @PluginMethod
     public void aggiornaWidget(PluginCall call) {
         ComandiWidget.aggiornaTutti(getContext());
+        RifiutiWidget.aggiornaTutti(getContext());
         call.resolve();
     }
 }

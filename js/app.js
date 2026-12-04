@@ -1372,6 +1372,7 @@
     var pp = Object.assign({}, (Store.settings().anagrafica || {}).persone || {});
     pp[nome] = Object.assign({}, pp[nome] || {}, { prefisso: v(nome + '_prefisso'), telefono: v(nome + '_telefono'), nomeCompleto: v(nome + '_nome'), nascita: v(nome + '_nascita'), email: v(nome + '_email'), cf: v(nome + '_cf').toUpperCase() });
     salvaAnagrafica({ persone: pp });
+    datiWidgetComandi();
     toast('Dati di ' + nome + ' salvati');
   });
 
@@ -2144,9 +2145,23 @@
   }
   function isAndrea() { return /^andrea/i.test(String(Store.conf().chi || '').trim()); }
   function dnsHost() { return leggiLocale('aec.dnsHost', ''); }
+  /** L'altra persona da chiamare dal widget (Andrea → Cristina e viceversa): { nome, tel } o null. */
+  function altraPersona() {
+    var s = Store.settings(), chi = Store.conf().chi;
+    if (!chi) return null;
+    var altro = (s.persone || []).filter(function (p) { return p !== chi; })[0];
+    var p = altro && (((s.anagrafica || {}).persone) || {})[altro];
+    if (!p || !p.telefono) return null;
+    return { nome: altro, tel: numeroChiamata((p.prefisso || '+39') + p.telefono) };
+  }
   function datiWidgetComandi() {
     if (!Native.isApp) return;
-    Native.audio.salvaWidget({ modi: modi(), andrea: isAndrea(), dnsHost: dnsHost() });
+    Native.audio.salvaWidget({ modi: modi(), andrea: isAndrea(), dnsHost: dnsHost(), chiama: altraPersona() });
+    // il tasto 📞 del widget chiama subito: chiedo il permesso Telefono una volta sola
+    if (altraPersona() && !leggiLocale('aec.permessoChiamate', false)) {
+      scriviLocale('aec.permessoChiamate', true);
+      Native.audio.permessoChiamate().catch(function () {});
+    }
     var c = Store.conf(); if (Store.configurato()) Native.audio.salvaScript({ url: c.url, chiave: c.chiave, chi: c.chi || '' });
   }
   function modoAttivo() { var id = leggiLocale('aec.modoAttivo', null); return modi().filter(function (m) { return m.id === id; })[0] || null; }

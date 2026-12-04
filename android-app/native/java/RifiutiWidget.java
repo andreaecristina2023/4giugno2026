@@ -148,6 +148,19 @@ public class RifiutiWidget extends AppWidgetProvider {
             v.setViewVisibility(R.id.r_eventi, View.GONE);
         }
         v.setViewVisibility(R.id.r_nota, View.GONE);
+        // 📞 chiama l'altra persona (numero da Dati personali, passato da A&C nella configurazione "comandi")
+        JSONObject ch = ComandiTelefono.configurazione(context).optJSONObject("chiama");
+        String tel = ch == null ? "" : ch.optString("tel", "").replaceAll("[^0-9+]", "");
+        if (tel.length() >= 6) {
+            boolean puo = context.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            Intent chiama = new Intent(puo ? Intent.ACTION_CALL : Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", tel, null));
+            chiama.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            v.setOnClickPendingIntent(R.id.r_colonna_chiama, PendingIntent.getActivity(context, 7, chiama, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            v.setTextViewText(R.id.r_chiama_nome, ch.optString("nome", ""));
+            v.setViewVisibility(R.id.r_colonna_chiama, View.VISIBLE);
+        } else {
+            v.setViewVisibility(R.id.r_colonna_chiama, View.GONE);
+        }
         manager.updateAppWidget(widgetId, v);
     }
 }
