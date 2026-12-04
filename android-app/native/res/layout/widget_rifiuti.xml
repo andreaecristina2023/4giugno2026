@@ -5,6 +5,9 @@
     android:id="@+id/r_radice" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_rifiuti_sfondo"
     android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+    <!-- riga interna allineata in alto: titoli, icone e nomi delle colonne sempre alla stessa altezza -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="top" android:baselineAligned="false">
     <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
         <TextView android:id="@+id/r_quando" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="Stasera fuori" android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:paddingBottom="2dp" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
@@ -31,7 +34,7 @@
         android:orientation="vertical" android:gravity="center_horizontal" android:visibility="gone">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Turno"
             android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:paddingBottom="2dp" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="34dp" android:text="🚒" android:textSize="26sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Turno VVF"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="30dp" android:text="🚒" android:textSize="22sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Turno VVF"/>
         <TextView android:id="@+id/r_servizio" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textSize="11sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
     </LinearLayout>
@@ -40,8 +43,9 @@
         android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="14dp" android:visibility="gone">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Chiama"
             android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:paddingBottom="2dp" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="34dp" android:text="📞" android:textSize="26sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Chiama"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="30dp" android:text="📞" android:textSize="22sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Chiama"/>
         <TextView android:id="@+id/r_chiama_nome" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textSize="11sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
+    </LinearLayout>
     </LinearLayout>
 </LinearLayout>
