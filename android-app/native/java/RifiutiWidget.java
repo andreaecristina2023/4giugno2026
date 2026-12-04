@@ -137,6 +137,7 @@ public class RifiutiWidget extends AppWidgetProvider {
         CharSequence serv = TurniVVF.etichetta(context, Calendar.getInstance());
         if (serv != null) v.setTextViewText(R.id.r_servizio, serv);
         v.setViewVisibility(R.id.r_colonna_turno, serv == null ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.r_sep1, serv == null ? View.GONE : View.VISIBLE);
         if (scelto == null) v.setTextViewText(R.id.r_quando, "Apri A&C per aggiornare");
         // eventi (appuntamenti, pagamenti, viaggi) del giorno: un segnale che apre l'app
         int eventi = mappaEventi == null ? 0 : mappaEventi.optInt(dataMostrata, 0);
@@ -158,8 +159,10 @@ public class RifiutiWidget extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.r_colonna_chiama, PendingIntent.getActivity(context, 7, chiama, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
             v.setTextViewText(R.id.r_chiama_nome, ch.optString("nome", ""));
             v.setViewVisibility(R.id.r_colonna_chiama, View.VISIBLE);
+            v.setViewVisibility(R.id.r_sep2, View.VISIBLE);
         } else {
             v.setViewVisibility(R.id.r_colonna_chiama, View.GONE);
+            v.setViewVisibility(R.id.r_sep2, View.GONE);
         }
         manager.updateAppWidget(widgetId, v);
     }

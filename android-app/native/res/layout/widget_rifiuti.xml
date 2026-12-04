@@ -30,6 +30,9 @@
         <TextView android:id="@+id/r_nota" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textSize="10sp" android:textColor="#FFFFFFFF" android:maxLines="1" android:visibility="gone" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
     </LinearLayout>
+    <!-- separatore verticale -->
+    <ImageView android:id="@+id/r_sep1" android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="3dp" android:layout_marginBottom="3dp" android:background="#80FFFFFF" android:importantForAccessibility="no" android:visibility="gone"/>
     <LinearLayout android:id="@+id/r_colonna_turno" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:orientation="vertical" android:gravity="center_horizontal" android:visibility="gone">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Turno"
@@ -38,9 +41,12 @@
         <TextView android:id="@+id/r_servizio" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textSize="11sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
     </LinearLayout>
+    <!-- separatore verticale -->
+    <ImageView android:id="@+id/r_sep2" android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="3dp" android:layout_marginBottom="3dp" android:background="#80FFFFFF" android:importantForAccessibility="no" android:visibility="gone"/>
     <!-- chiama l'altra persona (Andrea → Cristina, Cristina → Andrea): un tocco e parte la chiamata -->
     <LinearLayout android:id="@+id/r_colonna_chiama" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="14dp" android:visibility="gone">
+        android:orientation="vertical" android:gravity="center_horizontal" android:visibility="gone">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Chiama"
             android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:paddingBottom="2dp" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
         <TextView android:layout_width="wrap_content" android:layout_height="30dp" android:text="📞" android:textSize="22sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Chiama"/>
