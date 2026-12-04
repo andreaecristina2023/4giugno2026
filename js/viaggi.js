@@ -770,7 +770,7 @@ var Viaggi = (function () {
   }
   // trova una coordinata nel testo: restituisce lat, lon e la posizione nel testo
   function cercaCoordinata(r) {
-    var m = r.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || r.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
+    var m = r.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || r.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || r.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
     if (m) return { lat: +m[1], lon: +m[2], idx: m.index };
     // Plus Code (OLC) completo
     var olc = r.toUpperCase().match(/([23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{0,7})/);
@@ -961,7 +961,7 @@ var Viaggi = (function () {
     click: click, change: change, prossimi: prossimi, intervallo: intervallo, eventiSveglieVoli: eventiSveglieVoli,
     allega: allega, togli: togli, htmlAllegati: htmlAllegati, anteprime: anteprime,
     blobAllegato: blobAllegato, docPersonale: docPersonale, fotoPersonali: fotoPersonali,
-    docsPerPersona: docsPerPersona, opzioniDocumenti: opzioniDocumenti,
+    docsPerPersona: docsPerPersona, opzioniDocumenti: opzioniDocumenti, geocodifica: geocodifica,
     cercaCoordinata: function (t) { try { var c = cercaCoordinata(String(t || '')); return c && isFinite(c.lat) && isFinite(c.lon) && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180 ? c : null; } catch (e) { return null; } }
   };
 })();

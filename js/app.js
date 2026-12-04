@@ -92,6 +92,13 @@
 
   // numero da chiamare: solo cifre e + (es. +39 0543 460039 → +390543460039)
   function numeroChiamata(t) { return String(t || '').replace(/[^0-9+]/g, ''); }
+  /** Link della voce pronto da aprire (aggiunge https:// se manca; niente javascript: e simili). */
+  function linkSicuro(u) {
+    u = String(u || '').trim();
+    if (!u) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+    return /^(https?|geo|tel|mailto):/i.test(u) ? u : '';
+  }
   function rigaVoce(x) {
     var it = x.item, cls = 'riga' + (x.fatto ? ' fatta' : '') + (x.scaduto ? ' scaduta' : '');
     var meta = [];
@@ -108,6 +115,7 @@
     var contatti = '';
     if (it.telefono) contatti += '<a class="contatto" href="tel:' + esc(numeroChiamata(it.telefono)) + '" aria-label="Chiama ' + esc(it.telefono) + '">📞</a>';
     if (it.email) contatti += '<a class="contatto" href="mailto:' + esc(it.email) + '" aria-label="Scrivi a ' + esc(it.email) + '">✉️</a>';
+    if (it.link) contatti += '<a class="contatto" href="' + esc(linkSicuro(it.link)) + '" target="_blank" rel="noopener" aria-label="Apri il link">🔗</a>';
     if (it.lat != null && it.lon != null) contatti += Native.linkNaviga({ lat: it.lat, lon: it.lon }, '🧭', 'contatto', 'Naviga al punto segnato');
     else if (it.indirizzo) contatti += Native.linkNaviga({ q: it.indirizzo }, '🧭', 'contatto', 'Naviga a ' + it.indirizzo);
     else contatti += tastoNaviga(destinazioneTesto(it.note), '🧭', 'contatto', 'Naviga all\'indirizzo nelle note');
@@ -1266,8 +1274,10 @@
         '<label class="campo">Avviso prima<span class="aiuto">Vuoto = ' + predef + (it.tipo === 'appuntamento' ? ' prima' : (it.tipo === 'promemoria' ? '' : ' prima, più il giorno stesso')) + '.</span><span class="durata"><input type="number" name="avvN" min="0" max="999" inputmode="numeric" value="' + esc(avv.n) + '" placeholder="—" aria-label="Quanti">' + selUnita('avvU', C.UNITA_AVVISO, avv.u) + '</span></label>' +
         '<label class="campo">Per chi<select class="sel-pers" name="chi">' + C.opzioni(s.persone, it.chi, 'Tutti e due') + '</select></label>' +
         '<div class="due"><label class="campo">Telefono<input type="tel" name="telefono" value="' + esc(it.telefono || '') + '"></label><label class="campo">Email<input type="email" name="email" value="' + esc(it.email || '') + '"></label></div>' +
+        '<label class="campo">Link<span class="aiuto">Sito, prenotazione o link di Google Maps (se ha le coordinate segna anche la posizione).</span><input type="url" name="link" maxlength="600" inputmode="url" value="' + esc(it.link || '') + '" placeholder="https://…"></label>' +
+        (it.link && linkSicuro(it.link) ? '<div class="posizione-azioni"><a class="btn secondario piccolo" href="' + esc(linkSicuro(it.link)) + '" target="_blank" rel="noopener">🔗 Apri il link</a></div>' : '') +
         '<label class="campo">Indirizzo<input type="text" name="indirizzo" maxlength="160" value="' + esc(it.indirizzo || '') + '"></label>' +
-        '<div class="posizione-azioni"><button type="button" class="btn secondario piccolo" data-mappa-voce>📍 ' + (it.lat != null ? 'Cambia posizione' : 'Scegli sulla mappa') + '</button>' +
+        '<div class="posizione-azioni"><button type="button" class="btn secondario piccolo" data-mappa-loc>🔎 Trova l\'indirizzo</button><button type="button" class="btn secondario piccolo" data-mappa-voce>📍 ' + (it.lat != null ? 'Cambia posizione' : 'Scegli sulla mappa') + '</button>' +
           (it.lat != null ? '<span class="testo-muto">Posizione segnata</span><button type="button" class="btn secondario piccolo" data-mappa-togli>Togli</button>' : '') +
           Native.linkNaviga(it.lat != null && it.lon != null ? { lat: it.lat, lon: it.lon } : (it.indirizzo ? { q: it.indirizzo } : null), '🧭 Naviga', 'btn secondario piccolo') + '</div>' +
         '<div class="campo"><span>Note</span><div class="note-elenco">' + it.annotazioni.map(function (n, i) {
@@ -1287,8 +1297,22 @@
       f.querySelectorAll('[data-colore]').forEach(function (b) { b.onclick = function () { leggi(f); it.colore = b.dataset.colore; render(); }; });
       f.querySelectorAll('[data-nota-piu]').forEach(function (b) { b.onclick = function () { leggi(f); it.annotazioni.push({ testo: '', quando: '' }); render(); }; });
       var bMappa = f.querySelector('[data-mappa-voce]'), bTogli = f.querySelector('[data-mappa-togli]');
-      if (bMappa) bMappa.onclick = function () { leggi(f); scegliSulMappa(it.lat != null ? { lat: it.lat, lon: it.lon } : null, function (p) { it.lat = p.lat; it.lon = p.lon; render(); }); };
-      if (bTogli) bTogli.onclick = function () { leggi(f); delete it.lat; delete it.lon; render(); };
+      if (bMappa) bMappa.onclick = function () { leggi(f); scegliSulMappa(it.lat != null ? { lat: it.lat, lon: it.lon } : null, function (p) { it.lat = p.lat; it.lon = p.lon; delete it.posAuto; render(); }); };
+      if (bTogli) bTogli.onclick = function () { leggi(f); delete it.lat; delete it.lon; delete it.posAuto; render(); };
+      // 🔎 trova l'indirizzo (OpenStreetMap) e segna la posizione
+      var bLoc = f.querySelector('[data-mappa-loc]');
+      if (bLoc) bLoc.onclick = function () {
+        leggi(f);
+        var q = it.indirizzo || it.titolo;
+        if (!it.indirizzo) { toast('Scrivi prima l\'indirizzo'); f.indirizzo.focus(); return; }
+        bLoc.disabled = true; bLoc.textContent = '🔎 Cerco…';
+        Viaggi.geocodifica(q).then(function (pos) {
+          if (!pos) { toast('Indirizzo non trovato: prova a scriverlo con il comune, o scegli sulla mappa'); render(); return; }
+          it.lat = pos[0]; it.lon = pos[1]; delete it.posAuto; render(); toast('📍 Posizione trovata');
+        });
+      };
+      // link di Google Maps con le coordinate: segno subito la posizione
+      f.link.onchange = function () { var prima = it.lat; leggi(f); if (it.lat !== prima) { render(); toast('📍 Posizione presa dal link'); } else render(); };
       f.querySelectorAll('[data-nota-meno]').forEach(function (b) { b.onclick = function () { leggi(f); it.annotazioni.splice(+b.dataset.notaMeno, 1); render(); }; });
       if (f.categoria) f.categoria.onchange = function () {
         leggi(f);
@@ -1307,7 +1331,16 @@
         it.note = it.annotazioni.map(function (n) { return n.testo; }).filter(Boolean).join(' · ');
         if (!it.colore) delete it.colore;
         if (it.lat == null) { delete it.lat; delete it.lon; }
+        if (!it.link) delete it.link;
         Store.upsert(it); foglio.close(); toast(id ? 'Modifiche salvate' : 'Aggiunto: ' + it.titolo);
+        // indirizzo senza posizione: la cerco da solo in sottofondo
+        if (it.indirizzo && it.lat == null) {
+          var vid = it.id, q = it.indirizzo;
+          Viaggi.geocodifica(q).then(function (pos) {
+            var v = pos && Store.get(vid);
+            if (v && v.lat == null && v.indirizzo === q) { v.lat = pos[0]; v.lon = pos[1]; v.posAuto = true; Store.upsert(v); }
+          });
+        }
       };
     }
     function leggi(f) {
@@ -1325,7 +1358,17 @@
       if (f.targa) it.targa = f.targa.value.toUpperCase().replace(/\s+/g, '');
       if (f.telefono) it.telefono = f.telefono.value.trim();
       if (f.email) it.email = f.email.value.trim();
-      if (f.indirizzo) it.indirizzo = f.indirizzo.value.trim();
+      if (f.indirizzo) {
+        var ind = f.indirizzo.value.trim();
+        // indirizzo cambiato e posizione trovata in automatico: la ricerco
+        if (ind !== (it.indirizzo || '') && it.lat != null && it.posAuto) { delete it.lat; delete it.lon; delete it.posAuto; }
+        it.indirizzo = ind;
+      }
+      if (f.link) {
+        it.link = f.link.value.trim();
+        var cc = it.link && Viaggi.cercaCoordinata(it.link);
+        if (cc && it.lat == null) { it.lat = cc.lat; it.lon = cc.lon; }
+      }
       it.titolo = it.titolo.trim();
     }
     render();
