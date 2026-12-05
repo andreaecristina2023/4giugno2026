@@ -1738,7 +1738,22 @@
     programmaSveglieTurno();
   }
   window.addEventListener('hashchange', function () { disegna(); window.scrollTo(0, 0); });
-  Store.on(disegna);
+  // Ridisegno quando cambiano i dati (sync, salvataggi), ma non mentre si scrive in un campo della pagina:
+  // prima la vista veniva rifatta a ogni sync e il campo spariva sotto le dita (es. lista della spesa).
+  var campoInUso = null;
+  function disegnaSeLibero() {
+    var a = document.activeElement;
+    if (a && vista.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
+      if (campoInUso !== a) {
+        campoInUso = a;
+        // ridisegno poco dopo l'uscita dal campo, così un tocco su un tasto (es. Aggiungi) arriva prima
+        a.addEventListener('blur', function () { if (campoInUso === a) campoInUso = null; setTimeout(disegnaSeLibero, 400); }, { once: true });
+      }
+      return;
+    }
+    disegna();
+  }
+  Store.on(disegnaSeLibero);
   Store.on(aggiornaPallino); aggiornaPallino();
 
   Album.init({ esc: esc, toast: toast, foglio: foglio, ridisegna: function () { if (rotta() === 'album' && !foglio.open) disegna(); } });
@@ -1916,7 +1931,10 @@
         var gia = nomiCatalogoSpesa().some(function (n) { return n.toLowerCase() === v.toLowerCase(); });
         if (!gia) { Store.upsert({ tipo: 'prodotto', titolo: v }); toast('Aggiunto anche ai suggerimenti'); }
       }
-      e.target.reset(); vistaLista(); return;
+      e.target.reset(); vistaLista();
+      // resto nel campo per aggiungere subito la voce successiva
+      var nuovo = vista.querySelector('#form-spesa [name=voce]'); if (nuovo) nuovo.focus();
+      return;
     }
     if (e.target.id === 'form-turni') {
       e.preventDefault();
