@@ -281,9 +281,18 @@ var Casa = (function () {
         (it.hotel || []).forEach(function (h) { if (h.checkin && h.checkin >= da && h.checkin <= a) out.push({ data: h.checkin, ora: h.oraCheckin || '', tipo: 'hotel', hotel: h, item: it, fatto: false, scaduto: false }); });
         return;
       }
-      occorrenze(it, da, a).forEach(function (d) {
-        var f = fatto(it, d);
-        out.push({ data: d, ora: it.ora || '', tipo: it.tipo, item: it, fatto: f, scaduto: !f && chiudibile(it) && d < r });
+      // voci che durano più giorni (es. pulizia scale per una settimana): compaiono in ogni giorno,
+      // la spunta vale per tutto il periodo ed è "scaduta" solo dopo l'ultimo giorno
+      var dura = Math.max(1, Math.min(366, parseInt(it.durata, 10) || 1));
+      occorrenze(it, dura > 1 ? addGiorni(da, -(dura - 1)) : da, a).forEach(function (d) {
+        var f = fatto(it, d), ultimo = addGiorni(d, dura - 1);
+        for (var k = 0; k < dura; k++) {
+          var g = k ? addGiorni(d, k) : d;
+          if (g < da || g > a) continue;
+          var e = { data: g, ora: it.ora || '', tipo: it.tipo, item: it, fatto: f, scaduto: !f && chiudibile(it) && k === dura - 1 && ultimo < r };
+          if (dura > 1) { e.inizio = d; e.fineDurata = ultimo; e.giorno = k + 1; e.giorni = dura; }
+          out.push(e);
+        }
       });
     });
     if (cfgRifiuti && cfgRifiuti.attivo !== false) {

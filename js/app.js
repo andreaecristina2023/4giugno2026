@@ -104,6 +104,7 @@
     var meta = [];
     if (x.scaduto) meta.push('Scaduto ' + C.dataBreve(x.data));
     if (x.ora) meta.push(x.ora);
+    if (x.giorni) meta.push(x.giorno === x.giorni ? 'ultimo giorno' : 'giorno ' + x.giorno + ' di ' + x.giorni + ', fino a ' + C.dataBreve(x.fineDurata).toLowerCase());
     meta.push(C.TIPI[it.tipo].nome);
     if (C.leggiDurata(it.ricorrenza)) meta.push(C.nomeRipeti(it).toLowerCase());
     if (it.targa) meta.push(it.targa);
@@ -111,7 +112,7 @@
     if (it.chi) meta.push(it.chi);
     var destra = '';
     if (it.importo) destra += '<span class="importo">' + C.euro(it.importo) + '</span>';
-    if (C.chiudibile(it)) destra += '<button class="spunta" type="button" data-fatto="' + esc(it.id) + '" data-data="' + x.data + '" aria-pressed="' + x.fatto + '" aria-label="' + (x.fatto ? 'Segna come da fare: ' : 'Segna come fatto: ') + esc(it.titolo) + '"></button>';
+    if (C.chiudibile(it)) destra += '<button class="spunta" type="button" data-fatto="' + esc(it.id) + '" data-data="' + (x.inizio || x.data) + '" aria-pressed="' + x.fatto + '" aria-label="' + (x.fatto ? 'Segna come da fare: ' : 'Segna come fatto: ') + esc(it.titolo) + '"></button>';
     var contatti = '';
     if (it.telefono) contatti += '<a class="contatto" href="tel:' + esc(numeroChiamata(it.telefono)) + '" aria-label="Chiama ' + esc(it.telefono) + '">📞</a>';
     if (it.email) contatti += '<a class="contatto" href="mailto:' + esc(it.email) + '" aria-label="Scrivi a ' + esc(it.email) + '">✉️</a>';
@@ -1259,6 +1260,7 @@
     function render() {
       var conImporto = it.tipo === 'pagamento' || it.tipo === 'scadenza';
       var rip = C.leggiDurata(it.ricorrenza) || { n: '', u: 'mesi' };
+      var gd = parseInt(it.durata, 10) || 0, dura = gd > 1 ? (gd % 7 === 0 ? { n: gd / 7, u: 'settimane' } : { n: gd, u: 'giorni' }) : { n: '', u: 'giorni' };
       var avv = C.leggiDurata(it.avviso) || { n: '', u: it.tipo === 'appuntamento' ? 'ore' : 'giorni' };
       var predef = { appuntamento: '1 ora', pagamento: '2 giorni', scadenza: '2 giorni', promemoria: 'nessun anticipo' }[it.tipo];
       var veicolo = conImporto && (CAT_VEICOLO.indexOf(it.categoria) >= 0 || it.targa);
@@ -1269,6 +1271,7 @@
         (conImporto ? '<div class="due"><label class="campo">Importo €<input type="number" name="importo" inputmode="decimal" step="0.01" min="0" value="' + esc(it.importo) + '"></label><label class="campo">Categoria<select class="sel-pers" name="categoria">' + C.opzioni(s.categorie, it.categoria, '') + '</select></label></div>'
           : '<label class="campo">Categoria<select class="sel-pers" name="categoria">' + C.opzioni(s.categorie, it.categoria, '') + '</select></label>') +
         (veicolo ? '<label class="campo">Targa<span class="aiuto">Auto o moto a cui si riferisce.</span><input type="text" name="targa" list="lista-targhe" maxlength="12" autocapitalize="characters" value="' + esc(it.targa || '') + '" placeholder="Es. AB123CD"><datalist id="lista-targhe">' + Object.keys(targhe).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></label>' : '') +
+        '<label class="campo">Dura<span class="aiuto">Per più giorni di fila (es. pulizia scale per una settimana): la voce compare ogni giorno e si spunta una volta sola.</span><span class="durata"><input type="number" name="duraN" min="1" max="366" inputmode="numeric" value="' + esc(dura.n) + '" placeholder="1" aria-label="Quanti"><select name="duraU" aria-label="Unità"><option value="giorni"' + (dura.u === 'giorni' ? ' selected' : '') + '>giorni</option><option value="settimane"' + (dura.u === 'settimane' ? ' selected' : '') + '>settimane</option></select></span></label>' +
         '<div class="due"><label class="campo">Ripeti ogni<span class="durata"><input type="number" name="ripN" min="0" max="999" inputmode="numeric" value="' + esc(rip.n) + '" placeholder="—" aria-label="Quanti">' + selUnita('ripU', C.UNITA_RIPETI, rip.u) + '</span></label>' +
         '<label class="campo">Fino al<input type="date" name="fine" value="' + esc(it.fine || '') + '"' + (rip.n ? '' : ' disabled') + '></label></div>' +
         '<label class="campo">Avviso prima<span class="aiuto">Vuoto = ' + predef + (it.tipo === 'appuntamento' ? ' prima' : (it.tipo === 'promemoria' ? '' : ' prima, più il giorno stesso')) + '.</span><span class="durata"><input type="number" name="avvN" min="0" max="999" inputmode="numeric" value="' + esc(avv.n) + '" placeholder="—" aria-label="Quanti">' + selUnita('avvU', C.UNITA_AVVISO, avv.u) + '</span></label>' +
@@ -1347,6 +1350,9 @@
       ['titolo', 'data', 'ora', 'chi'].forEach(function (k) { if (f[k]) it[k] = f[k].value; });
       var testi = f.querySelectorAll('[name=ntesto]'), quando = f.querySelectorAll('[name=nquando]');
       it.annotazioni = Array.prototype.map.call(testi, function (t, i) { return { testo: t.value.trim(), quando: quando[i] ? quando[i].value : '' }; });
+      var dn = parseInt(f.duraN.value, 10);
+      dn = dn > 0 ? dn * (f.duraU.value === 'settimane' ? 7 : 1) : 0;
+      if (dn > 1) it.durata = Math.min(366, dn); else delete it.durata;
       var rn = parseInt(f.ripN.value, 10);
       it.ricorrenza = rn > 0 ? rn + ' ' + f.ripU.value : '';
       it.fine = rn > 0 ? f.fine.value : '';
