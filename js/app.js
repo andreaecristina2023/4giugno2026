@@ -2495,7 +2495,7 @@
     var lista = modi(), att = modoAttivo();
     foglio.classList.remove('visore');
     foglio.innerHTML = '<form method="dialog" id="form-modi"><div class="maniglia"></div><h3 id="foglio-titolo">Volume e impostazioni</h3>' +
-      '<div class="tipi due-tasti schede-modi" role="tablist" aria-label="Schede"><button type="button" role="tab" data-scheda-tab="volume" style="--c:var(--ardesia)">🔊 Volume</button><button type="button" role="tab" data-scheda-tab="impostazioni" style="--c:var(--ardesia)">⚙️ Impostazioni</button></div>' +
+      '<div class="tipi schede-modi" role="tablist" aria-label="Schede">' + [['volume', '🔊', 'Volume'], ['casa', '🏠', 'Casa'], ['telefono', '📱', 'Telefono']].concat(Native.isApp || isAndrea() ? [['rete', '🌐', 'Rete']] : []).map(function (x) { return '<button type="button" role="tab" data-scheda-tab="' + x[0] + '" style="--c:var(--ardesia)">' + x[1] + ' ' + x[2] + '</button>'; }).join('') + '</div>' +
       '<div data-scheda="volume">' +
       '<ul class="modi-elenco">' + lista.map(function (m) {
         return '<li><button type="button" class="modo' + (att && att.id === m.id ? ' attivo' : '') + '" data-modo="' + esc(m.id) + '" aria-pressed="' + !!(att && att.id === m.id) + '">' +
@@ -2509,12 +2509,13 @@
           '<div class="due"><label class="campo">Durante il turno<select name="ta-in">' + opz(ta.inTurno, '') + '</select></label><label class="campo">A fine turno<select name="ta-dopo">' + opz(ta.dopo, '<option value="">Il modo di prima</option>') + '</select></label></div></div>';
       })() : '') +
       '<div class="azioni"><button class="btn secondario" type="button" data-nuovo-modo>Nuovo modo</button></div></div>' +
-      '<div data-scheda="impostazioni">' +
-      '<div class="rotazione-rapida"><span><b>Rotazione schermo</b><span class="testo-muto" id="rot-stato">…</span></span>' +
-      '<span class="tipi due-tasti" role="group" aria-label="Rotazione schermo"><button type="button" data-rot="auto" style="--c:var(--ardesia)">Automatica</button><button type="button" data-rot="bloccata" style="--c:var(--ardesia)">Bloccata</button></span></div>' +
+      '<div data-scheda="casa">' +
       '<div class="rotazione-rapida"><span><b>💡 Luci</b><span class="testo-muto">Tuya / Smart Life</span></span><a class="btn piccolo" href="#luci" data-vai-luci>Apri</a></div>' +
       (Native.isApp ? '<div class="rotazione-rapida"><span><b>📺 TV</b><span class="testo-muto">Telecomando LG</span></span><a class="btn piccolo" href="#tv" data-vai-luci>Apri</a></div>' : '') +
       (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div><div class="azioni"><button class="btn secondario" type="button" data-termo>🌡 Termostato</button><button class="btn secondario" type="button" data-risc-cloud>☁️ Da fuori casa</button></div>' : '') +
+      '</div><div data-scheda="telefono">' +
+      '<div class="rotazione-rapida"><span><b>Rotazione schermo</b><span class="testo-muto" id="rot-stato">…</span></span>' +
+      '<span class="tipi due-tasti" role="group" aria-label="Rotazione schermo"><button type="button" data-rot="auto" style="--c:var(--ardesia)">Automatica</button><button type="button" data-rot="bloccata" style="--c:var(--ardesia)">Bloccata</button></span></div>' +
       '<div class="rotazione-rapida"><span><b>⏰ Sveglie</b><span class="testo-muto">' + esc(riassuntoSveglie()) + '</span></span><button type="button" class="btn piccolo" data-sveglie>Imposta</button></div>' +
       (isAndrea() && Native.isApp ? '<div class="rotazione-rapida prefisso"><span><b>📞 Prefisso sulle chiamate</b><span class="testo-muto" id="pref-stato">…</span></span>' +
         '<span class="tipi due-tasti" role="group" aria-label="Prefisso sulle chiamate"><button type="button" data-pref="1" style="--c:var(--sangiovese)">Sì</button><button type="button" data-pref="0" style="--c:var(--sangiovese)">No</button></span>' +
@@ -2522,22 +2523,24 @@
         '<label class="campo">Poi digita<input type="text" name="suffisso" inputmode="tel" maxlength="8" placeholder="niente"></label>' +
         '<label class="campo">Dopo<select name="secondi">' + [3, 4, 5, 6, 8, 10, 12, 15, 20].map(function (x) { return '<option value="' + x + '">' + x + ' s</option>'; }).join('') + '</select></label></div>' +
         '<p class="testo-muto prefisso-nota">Il suffisso lo tocca «A&amp;C VPN» sul tastierino della chiamata, contando dall\'avvio della chiamata.</p></div>' : '') +
+      '</div><div data-scheda="rete">' +
       (isAndrea() ? '<div class="rotazione-rapida"><span><b>VPN FortiClient</b><span class="testo-muto" id="vpn-stato">…</span></span><button type="button" class="btn piccolo" data-forti>VPN</button></div><div class="vpn-auto" id="vpn-auto"></div>' : '') +
       (Native.isApp ? '<div class="rotazione-rapida dns"><span><b>DNS privato</b><span class="testo-muto" id="dns-stato">…</span></span>' +
         '<span class="tipi due-tasti" role="group" aria-label="DNS privato"><button type="button" data-dns="host" style="--c:var(--ardesia)">Attivo</button><button type="button" data-dns="off" style="--c:var(--ardesia)">Disattivato</button></span>' +
         '<label class="campo dns-host">Indirizzo del DNS<input type="text" name="dnshost" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="120" value="' + esc(dnsHost()) + '" placeholder="es. dns.adguard-dns.com"></label></div>' : '') +
-      '<div class="rotazione-rapida"><span><b>⚙️ Tutte le impostazioni</b><span class="testo-muto">Collegamento, script, rifiuti, turni, dati personali…</span></span><a class="btn piccolo" href="#altro" data-vai-luci>Apri</a></div>' +
       '</div>' +
+      '<div class="rotazione-rapida"><span><b>⚙️ Tutte le impostazioni</b><span class="testo-muto">Collegamento, script, rifiuti, turni, dati personali…</span></span><a class="btn piccolo" href="#altro" data-vai-luci>Apri</a></div>' +
       '<div class="azioni"><button class="btn secondario" type="submit">Chiudi</button></div></form>';
     var f = $('#form-modi', foglio);
-    // due schede: Volume (modi audio) e Impostazioni (comandi rapidi); ricordo l'ultima aperta
+    // schede: Volume, Casa, Telefono, Rete; ricordo l'ultima aperta (se non c'è più, Volume)
     function scheda(nome) {
       scriviLocale('aec.schedaModi', nome);
       f.querySelectorAll('[data-scheda]').forEach(function (d) { d.hidden = d.dataset.scheda !== nome; });
       f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.schedaTab === nome)); b.setAttribute('aria-selected', String(b.dataset.schedaTab === nome)); });
     }
     f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.onclick = function () { scheda(b.dataset.schedaTab); }; });
-    scheda(leggiLocale('aec.schedaModi', 'volume'));
+    var ultima = leggiLocale('aec.schedaModi', 'volume');
+    scheda(f.querySelector('[data-scheda-tab="' + ultima + '"]') ? ultima : 'volume');
     function segnaRete(st) {
       var v = $('#vpn-stato', f), d = $('#dns-stato', f);
       if (v) v.textContent = st.vpn ? 'Collegata' : (st.forticlient === false ? 'FortiClient non installato' : 'Non collegata');
