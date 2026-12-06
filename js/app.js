@@ -572,6 +572,13 @@
   // codice a barre del codice della carta (SVG): EAN-13/EAN-8 se il codice è numerico di quella lunghezza, altrimenti Code 128
   function barcodeCarta(codice, formato, extra) {
     var valore = String(codice || '').trim();
+    if (valore && formato === 'QR') {
+      // QR code (biglietti, carte con QR): quadrato, non si ruota
+      try {
+        var q = qrcode(0, 'M'); q.addData(unescape(encodeURIComponent(valore))); q.make();
+        return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }).replace('<svg ', '<svg style="max-width:380px;margin:0 auto" ');
+      } catch (e) { return ''; }
+    }
     if (!valore || !window.JsBarcode) return '';
     var opz = Object.assign({ displayValue: true, fontSize: 14, margin: 6, height: 60, width: 2, background: '#ffffff', lineColor: '#000000' }, extra || {});
     var jsb = formato === 'EAN-13' ? 'EAN13' : formato === 'EAN-8' ? 'EAN8' : 'CODE128';
@@ -653,10 +660,11 @@
     foglio.classList.add('visore');
     foglio.innerHTML = '<div class="visore-corpo"><div class="visore-barra"><span>' + esc(c.titolo || 'Carta') + '</span><button class="btn secondario" type="button" data-chiudi>Chiudi</button></div>' +
       '<div class="codice-grande"><div class="codice-grande-cornice"' + cornicStyle(c.cornice) + '><div class="carta-qr-bianco">' + barcodeCarta(c.codice, c.formato) + '</div></div></div>' +
-      '<div class="azioni"><button class="btn" type="button" data-ruota-codice>⤢ Ruota a schermo intero</button><button class="btn secondario" type="button" data-dettagli>Dettagli della carta</button></div></div>';
+      '<div class="azioni">' + (c.formato === 'QR' ? '' : '<button class="btn" type="button" data-ruota-codice>⤢ Ruota a schermo intero</button>') + '<button class="btn secondario" type="button" data-dettagli>Dettagli della carta</button></div></div>';
     $('[data-chiudi]', foglio).onclick = function () { foglio.close(); };
     $('[data-dettagli]', foglio).onclick = function () { foglio.close(); apriCartaDettaglio(id); };
-    $('[data-ruota-codice]', foglio).onclick = function () { codiceRuotato(c); };
+    var bRuota = $('[data-ruota-codice]', foglio); if (bRuota) bRuota.onclick = function () { codiceRuotato(c); };
+    if (c.formato === 'QR' && Native.isApp) { Native.audio.luminosita(true); foglio.addEventListener('close', function () { Native.audio.luminosita(false); }, { once: true }); }
     foglio.showModal();
   }
   function apriCarta(id) {
@@ -672,7 +680,7 @@
         '<label class="campo">Nome<input type="text" name="titolo" required maxlength="60" value="' + esc(c.titolo) + '" placeholder="Es. Esselunga, Imbarco Volo BLQ"></label>' +
         '<label class="campo">Tipo<select class="sel-pers" name="categoria">' + C.opzioni(CATEGORIE_CARTA, c.categoria) + '</select></label>' +
         (c.categoria === 'Pagamento' ? '<p class="aiuto" style="margin:0">Per le carte di pagamento salva solo nome e banca. Non inserire il numero della carta né il codice.</p>' :
-          '<label class="campo">Codice<span class="aiuto">Il numero sotto il codice a barre, per leggerlo a mano.</span><input type="text" name="codice" maxlength="60" value="' + esc(c.codice) + '" inputmode="text"></label>' + (c.categoria === 'Pagamento' ? '' : '<label class="campo">Formato del codice a barre<span class="aiuto">Di solito Code 128: cambialo solo se la cassa non legge il codice.</span><select name="formato"><option value=""' + (!c.formato ? ' selected' : '') + '>Code 128</option><option value="EAN-13"' + (c.formato === 'EAN-13' ? ' selected' : '') + '>EAN-13</option><option value="EAN-8"' + (c.formato === 'EAN-8' ? ' selected' : '') + '>EAN-8</option></select></label>')) +
+          '<label class="campo">Codice<span class="aiuto">Il numero sotto il codice a barre, per leggerlo a mano.</span><input type="text" name="codice" maxlength="1000" value="' + esc(c.codice) + '" inputmode="text"></label>' + (c.categoria === 'Pagamento' ? '' : '<div class="azioni"><button class="btn secondario piccolo" type="button" data-inquadra-codice>📷 Inquadra il codice</button></div>') + (c.categoria === 'Pagamento' ? '' : '<label class="campo">Formato del codice<span class="aiuto">Di solito Code 128; QR code per biglietti e carte col quadratino. Con «Inquadra il codice» si sceglie da solo.</span><select name="formato"><option value=""' + (!c.formato ? ' selected' : '') + '>Code 128</option><option value="EAN-13"' + (c.formato === 'EAN-13' ? ' selected' : '') + '>EAN-13</option><option value="EAN-8"' + (c.formato === 'EAN-8' ? ' selected' : '') + '>EAN-8</option><option value="QR"' + (c.formato === 'QR' ? ' selected' : '') + '>QR code</option></select></label>')) +
         '<label class="campo">Note<textarea name="note" rows="3" maxlength="500">' + esc(c.note) + '</textarea></label>' +
         '<label class="campo">Documento collegato<span class="aiuto">Un documento da «I miei dati»: le sue foto si vedono anche qui.</span><select name="docRif">' + Viaggi.opzioniDocumenti(c.docRif, 'Nessun documento') + '</select></label>' +
         '<fieldset class="campo colore-campo"><legend>Colore e bordo del codice</legend><div class="colori">' + COLORI_CORNICE.map(function (col) { return '<label class="colore-pallino" style="--c:' + (col || '#8A9A90') + '"><input type="radio" name="cornice" value="' + col + '"' + ((c.cornice || '') === col ? ' checked' : '') + '><span>' + (col ? '' : 'Nessuno') + '</span></label>'; }).join('') + '</div></fieldset>' +
@@ -693,6 +701,11 @@
       }; });
       var inp = form.querySelector('[data-allega]');
       if (inp) inp.onchange = function () { snap(); Viaggi.allega(wrap, ctx, inp.files, false).then(disegna); };
+      var bInq = form.querySelector('[data-inquadra-codice]');
+      if (bInq) bInq.onclick = function () {
+        snap();
+        inquadraCodice(function (r) { if (r) { c.codice = r.valore; c.formato = r.formato; toast('Codice letto' + (r.formato === 'QR' ? ' (QR code)' : '')); } disegna(); });
+      };
       Viaggi.anteprime(foglio);
       form.onsubmit = function (e) {
         e.preventDefault(); snap();
@@ -1976,6 +1989,43 @@
     if (jsQRpronto) return jsQRpronto;
     jsQRpronto = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jsQR.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
     return jsQRpronto;
+  }
+  // 📷 legge con la fotocamera un codice a barre o un QR (BarcodeDetector se c'è, altrimenti solo QR con jsQR).
+  // fatto(r) con r = { valore, formato: '' | 'EAN-13' | 'EAN-8' | 'QR' } oppure null se annullato. Usa un foglio a parte sopra la carta.
+  function inquadraCodice(fatto) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Questo telefono non può usare la fotocamera qui'); return fatto(null); }
+    var d = document.createElement('dialog'); d.className = 'foglio';
+    d.innerHTML = '<form method="dialog"><div class="maniglia"></div><h3>Inquadra il codice</h3><div class="qr-video"><video playsinline muted></video><span class="mirino"></span></div>' +
+      '<p class="testo-muto" data-stato>Codice a barre o QR code della carta o del biglietto.</p><div class="azioni"><button class="btn secondario" type="submit">Annulla</button></div></form>';
+    document.body.appendChild(d); d.showModal();
+    var flusso = null, attivo = true, letto = null, rilevatore = null;
+    var FORMATI = { qr_code: 'QR', ean_13: 'EAN-13', ean_8: 'EAN-8' };
+    d.addEventListener('close', function () { attivo = false; if (flusso) flusso.getTracks().forEach(function (t) { t.stop(); }); d.remove(); fatto(letto); });
+    var video = $('video', d), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    var pronto = ('BarcodeDetector' in window) ? window.BarcodeDetector.getSupportedFormats().then(function (f) { rilevatore = new window.BarcodeDetector({ formats: f }); }).catch(function () { return caricaJsQR(); }) : caricaJsQR();
+    Promise.all([pronto, navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })]).then(function (r) {
+      flusso = r[1]; if (!attivo) { flusso.getTracks().forEach(function (t) { t.stop(); }); return; }
+      video.srcObject = flusso; video.play();
+      function trovato(valore, formato) { letto = { valore: String(valore).trim(), formato: formato || '' }; d.close(); }
+      (function giro() {
+        if (!attivo) return;
+        if (video.readyState >= 2 && video.videoWidth) {
+          if (rilevatore) {
+            rilevatore.detect(video).then(function (l) { if (l && l.length && l[0].rawValue) trovato(l[0].rawValue, FORMATI[l[0].format]); else setTimeout(giro, 200); }, function () { setTimeout(giro, 300); });
+            return;
+          }
+          var k = Math.min(1, 640 / video.videoWidth);
+          canvas.width = Math.round(video.videoWidth * k); canvas.height = Math.round(video.videoHeight * k);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          var img = ctx.getImageData(0, 0, canvas.width, canvas.height), cod = window.jsQR && window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+          if (cod && cod.data) return trovato(cod.data, 'QR');
+        }
+        setTimeout(giro, 180);
+      })();
+    }).catch(function (e) {
+      var st = $('[data-stato]', d);
+      if (st) st.textContent = (e && e.name === 'NotAllowedError') ? 'Permesso fotocamera negato: abilitalo nelle impostazioni del telefono per A&C.' : 'Fotocamera non disponibile.';
+    });
   }
   function scansionaQR() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Questo browser non può usare la fotocamera: incolla il link'); return; }
