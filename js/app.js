@@ -2533,7 +2533,9 @@
           '<span class="tipi due-tasti" role="group" aria-label="Modo automatico nei turni"><button type="button" data-tauto="1" style="--c:var(--sangiovese)" aria-pressed="' + ta.attivo + '">Sì</button><button type="button" data-tauto="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.attivo + '">No</button></span>' +
           '<div class="due"><label class="campo">Durante il turno<select name="ta-in">' + opz(ta.inTurno, '') + '</select></label><label class="campo">A fine turno<select name="ta-dopo">' + opz(ta.dopo, '<option value="">Il modo di prima</option>') + '</select></label></div></div>';
       })() : '') +
-      '<div class="azioni"><button class="btn secondario" type="button" data-nuovo-modo>Nuovo modo</button></div></div>' +
+      '<div class="azioni"><button class="btn secondario" type="button" data-nuovo-modo>Nuovo modo</button></div>' +
+      (Store.configurato() && Store.conf().chi ? '<div class="rotazione-rapida insieme"><span><b>🎧 Ascolta insieme</b><span class="testo-muto" id="ins-stato">Spotify: stesso brano, stesso punto, ognuno sul suo telefono</span></span><span></span><div class="azioni risc-azioni" id="ins-tasti"></div></div>' : '') +
+      '</div>' +
       '<div data-scheda="casa">' +
       '<div class="rotazione-rapida"><span><b>💡 Luci</b><span class="testo-muto">Tuya / Smart Life</span></span><a class="btn piccolo" href="#luci" data-vai-luci>Apri</a></div>' +
       (Native.isApp ? '<div class="rotazione-rapida"><span><b>📺 TV</b><span class="testo-muto">Telecomando LG</span></span><a class="btn piccolo" href="#tv" data-vai-luci>Apri</a></div>' : '') +
@@ -2564,6 +2566,34 @@
       f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.schedaTab === nome)); b.setAttribute('aria-selected', String(b.dataset.schedaTab === nome)); });
     }
     f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.onclick = function () { scheda(b.dataset.schedaTab); }; });
+    // 🎧 Ascolta insieme (Spotify di entrambi, collegati allo script)
+    var insBox = $('#ins-tasti', f);
+    if (insBox) {
+      var io = Store.conf().chi, lui = ((Store.settings().persone || []).filter(function (p) { return p !== io; })[0]) || '';
+      var chiave = function (n) { return String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+      var collegaMio = function () {
+        Store.chiama('spotify_imposta', { persona: io }).then(function (r) {
+          var a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+          toast('Premi Accetto su Spotify, poi torna qui');
+        }).catch(function (e) { toast(/Servono/.test(e.message) ? 'Prima collega Spotify da Sveglie (Client ID e Secret)' : e.message); });
+      };
+      var insieme = function (da, a) {
+        $('#ins-stato', f).textContent = 'Sincronizzo…';
+        Store.chiama('spotify_insieme', { da: da, a: a }).then(function (r) {
+          $('#ins-stato', f).textContent = '🎵 ' + r.brano + (r.artisti ? ' · ' + r.artisti : '') + ' → ' + r.dispositivo + (r.inPausa ? ' (in pausa)' : '');
+          toast('🎧 Sincronizzati');
+        }).catch(function (e) { $('#ins-stato', f).textContent = e.message; toast(e.message); });
+      };
+      Store.chiama('spotify_insieme_stato').then(function (r) {
+        var c = r.collegati || {}, mio = !!c[chiave(io)], suo = !!c[chiave(lui)];
+        insBox.innerHTML = (mio && suo && lui ? '<button class="btn piccolo" type="button" data-ins="unisciti">🎧 Ascolta come ' + esc(lui) + '</button><button class="btn secondario piccolo" type="button" data-ins="manda">📤 Fai ascoltare a ' + esc(lui) + '</button>' : '') +
+          (mio ? '' : '<button class="btn piccolo" type="button" data-ins="collega">🟢 Collega il mio Spotify</button>');
+        if (!mio || !suo) $('#ins-stato', f).textContent = !r.chiavi ? 'Prima collega Spotify da Sveglie (Client ID e Secret)' : !mio ? 'Collega il tuo Spotify (Premium)' : 'Manca lo Spotify di ' + lui + ': lo collega dal suo telefono, qui';
+        insBox.querySelectorAll('[data-ins]').forEach(function (b) {
+          b.onclick = function () { var q = b.dataset.ins; if (q === 'collega') collegaMio(); else if (q === 'unisciti') insieme(lui, io); else insieme(io, lui); };
+        });
+      }).catch(function (e) { $('#ins-stato', f).textContent = e.message; });
+    }
     var ultima = leggiLocale('aec.schedaModi', 'volume');
     scheda(f.querySelector('[data-scheda-tab="' + ultima + '"]') ? ultima : 'volume');
     function segnaRete(st) {

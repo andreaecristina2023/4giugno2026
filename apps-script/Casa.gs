@@ -97,6 +97,8 @@ function doPost(e) {
     else if (req.azione === 'spotify_dispositivi') out = spotifyDispositivi();
     else if (req.azione === 'spotify_scegli') out = spotifyScegli(req);
     else if (req.azione === 'spotify_suona') out = spotifySuona(req);
+    else if (req.azione === 'spotify_insieme') out = spotifyInsieme(req);
+    else if (req.azione === 'spotify_insieme_stato') out = spotifyInsiemeStato();
     else if (req.azione === 'shelly_cloud_imposta') out = shellyCloudImposta(req);
     else if (req.azione === 'shelly_cloud_info') out = shellyCloudInfo();
     else if (req.azione === 'shelly_cloud_stato') out = shellyCloudStato(req);
@@ -1086,7 +1088,7 @@ function spConf() {
   return { id: p.getProperty('SPOTIFY_ID') || '', secret: p.getProperty('SPOTIFY_SECRET') || '', refresh: p.getProperty('SPOTIFY_REFRESH') || '',
     redirect: p.getProperty('SPOTIFY_REDIRECT') || '', dev: p.getProperty('SPOTIFY_DEVICE') || '', devNome: p.getProperty('SPOTIFY_DEVICE_NOME') || '' };
 }
-var SP_SCOPE = 'user-modify-playback-state user-read-playback-state';
+var SP_SCOPE = 'user-modify-playback-state user-read-playback-state user-read-currently-playing';
 
 function spotifyImposta(req) {
   var p = PropertiesService.getScriptProperties();
@@ -1097,6 +1099,9 @@ function spotifyImposta(req) {
   if (!c.id || !c.secret || !c.redirect) throw new Error('Servono Client ID, Client Secret e indirizzo dello script');
   var stato = Utilities.getUuid();
   CacheService.getScriptCache().put('sp_stato', stato, 1800);
+  // collegamento dell'account di una persona (per «Ascolta insieme»), oltre a quello della sveglia
+  if (req.persona) CacheService.getScriptCache().put('sp_persona_' + stato, spChiavePersona(req.persona), 1800);
+  else CacheService.getScriptCache().remove('sp_persona_' + stato);
   var url = 'https://accounts.spotify.com/authorize?client_id=' + encodeURIComponent(c.id) + '&response_type=code&redirect_uri=' + encodeURIComponent(c.redirect) +
     '&scope=' + encodeURIComponent(SP_SCOPE) + '&state=' + stato + '&show_dialog=true';
   return { ok: true, url: url };
@@ -1118,26 +1123,37 @@ function spotifyRitorno(e) {
     if (e.parameter.state !== CacheService.getScriptCache().get('sp_stato')) throw new Error('richiesta scaduta: riprova da A&C');
     var j = spToken(c, { grant_type: 'authorization_code', code: e.parameter.code, redirect_uri: c.redirect });
     if (!j.refresh_token) throw new Error('Spotify non ha dato il permesso');
-    PropertiesService.getScriptProperties().setProperty('SPOTIFY_REFRESH', j.refresh_token);
-    CacheService.getScriptCache().put('sp_token', j.access_token, 3000);
+    var per = CacheService.getScriptCache().get('sp_persona_' + e.parameter.state);
+    if (per) {
+      PropertiesService.getScriptProperties().setProperty('SPOTIFY_REFRESH_' + per, j.refresh_token);
+      CacheService.getScriptCache().put('sp_token_' + per, j.access_token, 3000);
+      // il primo account collegato fa anche da account della sveglia
+      if (!PropertiesService.getScriptProperties().getProperty('SPOTIFY_REFRESH')) PropertiesService.getScriptProperties().setProperty('SPOTIFY_REFRESH', j.refresh_token);
+    } else {
+      PropertiesService.getScriptProperties().setProperty('SPOTIFY_REFRESH', j.refresh_token);
+      CacheService.getScriptCache().put('sp_token', j.access_token, 3000);
+    }
     html = '<h2>✓ Spotify collegato</h2><p>Puoi chiudere questa pagina e tornare in A&amp;C.</p>';
   } catch (err) { html = '<h2>Collegamento non riuscito</h2><p>' + String(err.message || err) + '</p>'; }
   return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font-family:sans-serif;padding:24px">' + html + '</div>');
 }
 
-function spAccesso() {
-  var c = spConf();
-  if (!c.refresh) throw new Error('Spotify non collegato: in A&C → Sveglie → Collega Spotify');
-  var cache = CacheService.getScriptCache(), t = cache.get('sp_token');
+function spChiavePersona(nome) { return String(nome || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 30); }
+// token dell'account della sveglia (per = vuoto) o di una persona (per = chiave da spChiavePersona)
+function spAccesso(per) {
+  var c = spConf(), prop = per ? 'SPOTIFY_REFRESH_' + per : 'SPOTIFY_REFRESH', ck = per ? 'sp_token_' + per : 'sp_token';
+  var refresh = PropertiesService.getScriptProperties().getProperty(prop) || '';
+  if (!refresh) throw new Error(per ? 'Spotify di ' + per.charAt(0) + per.slice(1).toLowerCase() + ' non collegato: in A&C → 🎧 Ascolta insieme → Collega il mio Spotify' : 'Spotify non collegato: in A&C → Sveglie → Collega Spotify');
+  var cache = CacheService.getScriptCache(), t = cache.get(ck);
   if (t) return t;
-  var j = spToken(c, { grant_type: 'refresh_token', refresh_token: c.refresh });
-  if (j.refresh_token) PropertiesService.getScriptProperties().setProperty('SPOTIFY_REFRESH', j.refresh_token);
-  cache.put('sp_token', j.access_token, Math.max(60, (j.expires_in || 3600) - 300));
+  var j = spToken(c, { grant_type: 'refresh_token', refresh_token: refresh });
+  if (j.refresh_token) PropertiesService.getScriptProperties().setProperty(prop, j.refresh_token);
+  cache.put(ck, j.access_token, Math.max(60, (j.expires_in || 3600) - 300));
   return j.access_token;
 }
 
-function spApi(metodo, percorso, corpo) {
-  var opz = { method: metodo, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + spAccesso() } };
+function spApi(metodo, percorso, corpo, per) {
+  var opz = { method: metodo, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + spAccesso(per) } };
   if (corpo) { opz.contentType = 'application/json'; opz.payload = JSON.stringify(corpo); }
   var r = UrlFetchApp.fetch('https://api.spotify.com/v1' + percorso, opz), cod = r.getResponseCode(), testo = r.getContentText(), j = {};
   try { j = testo ? JSON.parse(testo) : {}; } catch (e) { j = {}; }
@@ -1177,6 +1193,31 @@ function spotifySuona(req) {
   spApi('put', '/me/player/play?device_id=' + encodeURIComponent(scelto.id), corpo);
   if (req.volume) try { spApi('put', '/me/player/volume?volume_percent=' + Math.max(1, Math.min(100, +req.volume)) + '&device_id=' + encodeURIComponent(scelto.id)); } catch (e) { }
   return { ok: true, dispositivo: scelto.name, tipo: scelto.type };
+}
+
+// 🎧 Ascolta insieme: prende quello che sta ascoltando «da» e lo fa partire nello stesso punto sull'account di «a»
+// (ognuno con il suo Spotify Premium; un solo account non può suonare su due telefoni insieme)
+function spotifyInsiemeStato() {
+  var p = PropertiesService.getScriptProperties().getProperties(), l = {};
+  Object.keys(p).forEach(function (k) { var m = /^SPOTIFY_REFRESH_(.+)$/.exec(k); if (m) l[m[1]] = true; });
+  var c = spConf();
+  return { ok: true, chiavi: !!(c.id && c.secret), collegati: l };
+}
+function spotifyInsieme(req) {
+  var da = spChiavePersona(req.da), a = spChiavePersona(req.a);
+  if (!da || !a || da === a) throw new Error('Scegli chi ascolta e chi si unisce');
+  var t0 = Date.now(), ora = spApi('get', '/me/player?additional_types=episode', null, da);
+  if (!ora || !ora.item) throw new Error('Su Spotify di ' + req.da + ' non sta suonando niente');
+  var item = ora.item, ctx = ora.context && ora.context.uri, pos = (ora.progress_ms || 0) + (ora.is_playing ? Date.now() - t0 + 1500 : 0);
+  var lista = spApi('get', '/me/player/devices', null, a).devices || [];
+  if (!lista.length) throw new Error('Spotify di ' + req.a + ': apri Spotify sul telefono (anche in sottofondo) e riprova');
+  var dev = lista.filter(function (x) { return x.is_active; })[0] || lista.filter(function (x) { return x.type === 'Smartphone'; })[0] || lista[0];
+  var corpo = ctx && /^spotify:(playlist|album|show|artist):/.test(ctx) && !/^spotify:artist:/.test(ctx) ? { context_uri: ctx, offset: { uri: item.uri }, position_ms: pos } : { uris: [item.uri], position_ms: pos };
+  try { spApi('put', '/me/player/play?device_id=' + encodeURIComponent(dev.id), corpo, a); }
+  catch (e) { if (!corpo.context_uri) throw e; spApi('put', '/me/player/play?device_id=' + encodeURIComponent(dev.id), { uris: [item.uri], position_ms: pos }, a); }
+  if (!ora.is_playing) try { spApi('put', '/me/player/pause?device_id=' + encodeURIComponent(dev.id), null, a); } catch (e) { }
+  var artisti = (item.artists || []).map(function (x) { return x.name; }).join(', ') || (item.show && item.show.name) || '';
+  return { ok: true, brano: item.name, artisti: artisti, dispositivo: dev.name, inPausa: !ora.is_playing };
 }
 
 function spotifyStato() { var c = spConf(); return { ok: true, collegato: !!c.refresh, chiavi: !!(c.id && c.secret), dispositivo: c.devNome }; }
