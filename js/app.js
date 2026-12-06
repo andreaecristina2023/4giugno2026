@@ -168,7 +168,7 @@
     return '<header class="testata"><div><h1>' + esc(titolo) + '</h1>' + (sotto ? '<div class="sotto">' + esc(sotto) + '</div>' : '') + '</div>' +
       '<span class="testata-destra"><button class="sync" type="button" data-s="' + esc(s) + '" data-azione="sync" title="' + esc(st.errore || '') + '">' + esc(lab) + '</button>' +
       (Native.isApp ? tastoModi() : '') +
-      (rotta() !== 'altro' ? '<a class="ingranaggio" href="#altro" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>' : '') + '</span></header>';
+      (rotta() !== 'altro' && !Native.isApp ? '<a class="ingranaggio" href="#altro" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>' : '') + '</span></header>';
   }
 
   // ---------- OGGI ----------
@@ -2171,59 +2171,167 @@
     if (u.quando) righe.push('<span class="testo-muto">Ultimo controllo ' + oraBreve(u.quando) + (t.giro ? ', poi ogni 5 minuti' : '') + '</span>');
     return righe.join('<br>');
   }
+  // ---- termostato: fasce come righe modificabili ----
+  function fasceDaTesto(txt) {
+    return String(txt || '').split(/[,;\n]+/).map(function (x) {
+      var m = x.trim().match(/^(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})(?:\s*[=@]\s*(\d{1,2}(?:[.,]\d)?)°?)?$/);
+      return m ? { da: ('0' + m[1]).slice(-2) + ':' + m[2], a: ('0' + m[3]).slice(-2) + ':' + m[4], t: m[5] ? +m[5].replace(',', '.') : null } : null;
+    }).filter(Boolean);
+  }
+  function fasceInTesto(l) {
+    return l.filter(function (f) { return f.da && f.a && f.da !== f.a; }).sort(function (x, y) { return x.da < y.da ? -1 : 1; })
+      .map(function (f) { return f.da + '-' + (f.a === '00:00' ? '24:00' : f.a) + (f.t != null ? '=' + f.t : ''); }).join(', ');
+  }
+  function minuti(h) { var p = String(h).split(':'); return (+p[0]) * 60 + (+p[1] || 0); }
+  function opzioniGradi(sel, conComfort) {
+    var o = conComfort ? '<option value=""' + (sel == null ? ' selected' : '') + '>Comfort</option>' : '';
+    for (var g = 10; g <= 26; g += 0.5) o += '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + gradi(g) + '</option>';
+    return o;
+  }
+  // barra delle 24 ore con le fasce (più calde = più scure) e la riga dell'ora attuale
+  function barraFasce(l, t, oggi) {
+    var min = 5, max = 26;
+    function colore(g) { var k = Math.max(0, Math.min(1, (g - 15) / (23 - 15))); return 'hsl(' + Math.round(30 - k * 30) + ',' + Math.round(55 + k * 30) + '%,' + Math.round(62 - k * 22) + '%)'; }
+    var h = '<div class="termo-barra" aria-hidden="true">';
+    l.forEach(function (f) {
+      var a = minuti(f.da), b = f.a === '00:00' ? 1440 : minuti(f.a), g = f.t != null ? f.t : t.comfort;
+      var pezzi = a < b ? [[a, b]] : [[a, 1440], [0, b]];
+      pezzi.forEach(function (p) { h += '<span style="left:' + (p[0] / 14.4) + '%;width:' + ((p[1] - p[0]) / 14.4) + '%;background:' + colore(g) + '">' + (p[1] - p[0] >= 150 ? gradi(g) : '') + '</span>'; });
+    });
+    if (oggi) { var n = new Date(); h += '<i style="left:' + ((n.getHours() * 60 + n.getMinutes()) / 14.4) + '%"></i>'; }
+    void min; void max;
+    return h + '</div><div class="termo-ore"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>';
+  }
   function apriTermostato() {
     if (!Store.configurato()) { toast('Collega prima il foglio di casa (Altro)'); return; }
     foglio.classList.remove('visore');
-    foglio.innerHTML = '<form method="dialog" id="form-termo"><div class="maniglia"></div><h3 id="foglio-titolo">🌡 Termostato</h3><div class="campi">' +
-      '<p id="termo-stato">Leggo…</p>' +
-      '<div class="azioni"><button class="btn secondario" type="button" data-tdelta="-0.5">− 0,5°</button><button class="btn secondario" type="button" data-tdelta="0.5">+ 0,5°</button><button class="btn secondario" type="button" data-tmanuale>Torna al programma</button></div>' +
-      '<label class="campo">Stagione<select name="stagione"><option value="inverno">❄️ Inverno (riscaldamento)</option><option value="estate">☀️ Estate (caldaia bloccata, solo lettura)</option></select></label>' +
-      '<label class="spunta-vol"><input type="checkbox" name="attivo"> Termostato attivo (lo script accende la caldaia quando serve)</label>' +
-      '<label class="campo">Temperatura comfort<span class="aiuto">Per le fasce senza «=»</span><input type="number" name="comfort" min="5" max="28" step="0.5"></label>' +
-      '<label class="campo">Temperatura ridotta<span class="aiuto">Fuori dalle fasce (notte, casa vuota)</span><input type="number" name="ridotta" min="5" max="28" step="0.5"></label>' +
-      '<label class="campo">Fasce lunedì–venerdì<span class="aiuto">Quante vuoi, ognuna con la sua temperatura: 06:30-08:30=20, 12:00-14:00=19, 17:00-23:00=21</span><input type="text" name="fasce" autocomplete="off"></label>' +
-      '<label class="campo">Fasce sabato e domenica<span class="aiuto">Vuoto = come i feriali</span><input type="text" name="fasceFestivi" autocomplete="off" placeholder="es. 08:00-23:00=20.5"></label>' +
-      '<label class="campo">Correzione del sensore (°)<span class="aiuto">Si somma alla temperatura misurata: es. −0,5 se il sensore segna mezzo grado in più del termometro a 1,5 m</span><select name="correzione">' + (function () { var o = ''; for (var i = -50; i <= 50; i++) { var v = (i / 10).toFixed(1); o += '<option value="' + v + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i / 10).toFixed(1).replace('.', ',') + '°' + (i ? '' : ' (nessuna)') + '</option>'; } return o; })() + '</select></label>' +
-      '<label class="campo">Isteresi (°)<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><input type="number" name="isteresi" min="0.1" max="2" step="0.1"></label>' +
-      '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
-      '<div class="azioni"><button class="btn secondario" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
-      '<label class="campo">ID del sensore (se non lo trova)<span class="aiuto">App Shelly → H&amp;T → Impostazioni → Informazioni sul dispositivo → ID dispositivo (es. e4b063a1b2c3). Poi Salva.</span><input type="text" name="sondaId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. e4b063a1b2c3"></label>' +
-      '<p class="testo-muto">Il termostato gira nello script del foglio ogni 5 minuti, anche a telefoni spenti. Accende la caldaia con lo Shelly sempre per 15 minuti alla volta: se qualcosa si ferma, la caldaia si spegne da sola. Il TH400 resta in parallelo: tienilo basso (es. 16°) come sicurezza antigelo. I tasti 1 h / 2 h restano come «forza acceso»: il termostato non li interrompe.</p>' +
-      '<div class="azioni"><button class="btn" type="submit">Salva</button><button class="btn secondario" type="button" data-chiudi>Chiudi</button></div></div></form>';
-    var f = $('#form-termo', foglio), stato = $('#termo-stato', f);
+    var T = null, prog = { feriali: [], festivi: [] }, giorni = 'feriali', festiviUguali = true;
+    foglio.innerHTML = '<form method="dialog" id="form-termo"><div class="maniglia"></div><h3 id="foglio-titolo">🌡 Termostato</h3>' +
+      '<div class="termo-quadrante">' +
+        '<div class="termo-col"><span class="termo-etichetta">In casa</span><span class="termo-grande" id="tq-casa">--°</span><span class="testo-muto" id="tq-casa-sub"></span></div>' +
+        '<div class="termo-col"><span class="termo-etichetta" id="tq-vol-et">Voluti</span>' +
+          '<span class="termo-regola"><button type="button" class="termo-tasto" data-tdelta="-0.5" aria-label="Mezzo grado in meno">−</button><span class="termo-grande voluta" id="tq-vol">--°</span><button type="button" class="termo-tasto" data-tdelta="0.5" aria-label="Mezzo grado in più">+</button></span>' +
+          '<span class="testo-muto" id="tq-vol-sub"></span></div>' +
+      '</div>' +
+      '<div class="termo-riga"><span class="termo-chip" id="tq-caldaia">…</span><button type="button" class="btn secondario piccolo" data-tmanuale hidden>↺ Torna al programma</button></div>' +
+      '<p class="testo-muto termo-nota" id="tq-nota"></p>' +
+      '<div class="tipi termo-modi" role="group" aria-label="Modo del termostato">' +
+        '<button type="button" data-tmodo="auto" style="--c:var(--sangiovese)">🗓 Automatico</button>' +
+        '<button type="button" data-tmodo="spento" style="--c:var(--ardesia)">⏻ Spento</button>' +
+        '<button type="button" data-tmodo="estate" style="--c:var(--albana)">☀️ Estate</button></div>' +
+      '<p class="testo-muto termo-nota" id="tq-modo-spiega"></p>' +
+      '<h4 class="termo-titoletto">Programma</h4>' +
+      '<div class="tipi due-tasti termo-giorni" role="group" aria-label="Giorni"><button type="button" data-tgiorni="feriali" style="--c:var(--ardesia)">Lun – Ven</button><button type="button" data-tgiorni="festivi" style="--c:var(--ardesia)">Sab – Dom</button></div>' +
+      '<div id="tq-prog"></div>' +
+      '<div class="due"><label class="campo">Comfort<span class="aiuto">Quando sei in casa</span><select name="comfort">' + opzioniGradi(null, false) + '</select></label>' +
+      '<label class="campo">Ridotta<span class="aiuto">Notte e casa vuota</span><select name="ridotta">' + opzioniGradi(null, false) + '</select></label></div>' +
+      '<div class="azioni"><button class="btn" type="submit">Salva il programma</button></div>' +
+      '<details class="termo-avanzate"><summary>Sensore e regolazioni</summary><div class="campi">' +
+        '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
+        '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
+        '<label class="campo">ID del sensore (se non lo trova)<span class="aiuto">App Shelly → H&amp;T → Impostazioni → Informazioni sul dispositivo → ID dispositivo.</span><input type="text" name="sondaId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. e4b063a1b2c3"></label>' +
+        '<label class="campo">Correzione del sensore<span class="aiuto">Si somma alla temperatura misurata: es. −0,5 se segna mezzo grado in più del termometro a 1,5 m</span><select name="correzione">' + (function () { var o = ''; for (var i = -50; i <= 50; i++) { var v = (i / 10).toFixed(1); o += '<option value="' + v + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i / 10).toFixed(1).replace('.', ',') + '°' + (i ? '' : ' (nessuna)') + '</option>'; } return o; })() + '</select></label>' +
+        '<label class="campo">Isteresi<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><select name="isteresi">' + [0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1].map(function (x) { return '<option value="' + x + '">± ' + String(x).replace('.', ',') + '°</option>'; }).join('') + '</select></label>' +
+        '<p class="testo-muto">Il termostato gira nello script del foglio ogni 5 minuti, anche a telefoni spenti, e accende la caldaia per 15 minuti alla volta: se qualcosa si ferma, si spegne da sola. Tieni il TH400 basso (es. 16°) come sicurezza antigelo. I tasti 1 h / 2 h restano «forza acceso».</p>' +
+        '<div class="azioni"><button class="btn secondario" type="button" data-tsalva-avanzate>Salva sensore e regolazioni</button></div>' +
+      '</div></details>' +
+      '<div class="azioni"><button class="btn secondario" type="button" data-chiudi>Chiudi</button></div></form>';
+    var f = $('#form-termo', foglio);
     $('[data-chiudi]', f).onclick = function () { foglio.close(); };
+    function modoDi(t) { return t.stagione === 'estate' ? 'estate' : t.attivo ? 'auto' : 'spento'; }
     function mostra(t, campi) {
-      stato.innerHTML = testoTermo(t);
+      T = t;
       if (Native.isApp) Native.audio.salvaTermo(t);
       scriviLocale('aec.termoStagione', t.stagione || 'inverno');
+      var u = t.ultimo || {}, ob = t.obiettivo || {}, s = u.sonda, modo = modoDi(t);
+      $('#tq-casa', f).textContent = s ? gradi(s.t) : '--°';
+      $('#tq-casa-sub', f).textContent = s ? [s.h != null ? '💧 ' + s.h + '%' : '', s.batteria != null ? '🔋 ' + s.batteria + '%' : ''].filter(String).join('  ') : 'sensore senza dati';
+      var vol = $('#tq-vol', f), volSub = $('#tq-vol-sub', f);
+      f.querySelectorAll('[data-tdelta]').forEach(function (b) { b.disabled = modo !== 'auto'; });
+      if (modo === 'auto') {
+        vol.textContent = gradi(ob.t);
+        volSub.textContent = ob.manuale ? '✋ a mano fino alle ' + oraBreve(ob.fino) : ob.fino ? (ob.comfort ? 'comfort' : 'ridotta') + ' fino alle ' + oraBreve(ob.fino) : '';
+      } else { vol.textContent = '—'; volSub.textContent = modo === 'estate' ? 'estate' : 'comanda il TH400'; }
+      $('[data-tmanuale]', f).hidden = !(modo === 'auto' && ob.manuale);
+      var chip = $('#tq-caldaia', f);
+      chip.textContent = u.acceso ? '🔥 Caldaia accesa' + (u.azione === 'acceso a mano' ? ' (a mano)' : '') : 'Caldaia ferma';
+      chip.classList.toggle('acceso', !!u.acceso);
+      $('#tq-nota', f).innerHTML = (u.errore ? '⚠️ ' + esc(u.errore) + '<br>' : '') + (u.quando ? 'Ultimo controllo ' + oraBreve(u.quando) + (t.giro ? ', poi ogni 5 minuti' : '') : '');
+      f.querySelectorAll('[data-tmodo]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tmodo === modo)); });
+      $('#tq-modo-spiega', f).textContent = modo === 'auto' ? 'Segue il programma qui sotto; con − e + cambi la temperatura fino al prossimo cambio di fascia.'
+        : modo === 'spento' ? 'A&C non accende la caldaia: decide solo il TH400.' : 'Caldaia bloccata: A&C legge soltanto la temperatura.';
       if (!campi) return;
-      scriviLocale('aec.termoStagione', t.stagione || 'inverno');
-      f.stagione.value = t.stagione || 'inverno'; f.fasceFestivi.value = t.fasceFestivi || ''; f.correzione.value = (Math.round((+t.correzione || 0) * 10) / 10).toFixed(1);
-      f.attivo.checked = !!t.attivo; f.comfort.value = t.comfort; f.ridotta.value = t.ridotta; f.fasce.value = t.fasce || ''; f.isteresi.value = t.isteresi;
+      f.comfort.value = String(t.comfort); f.ridotta.value = String(t.ridotta);
+      f.correzione.value = (Math.round((+t.correzione || 0) * 10) / 10).toFixed(1);
+      f.isteresi.value = String(t.isteresi);
       if (t.sonda && !f.sonda.querySelector('option[value="' + t.sonda + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(t.sonda) + '">' + esc(t.sonda) + '</option>');
       f.sonda.value = t.sonda || '';
+      prog.feriali = fasceDaTesto(t.fasce); prog.festivi = fasceDaTesto(t.fasceFestivi);
+      festiviUguali = !String(t.fasceFestivi || '').trim();
+      var gs = new Date().getDay(); giorni = (gs === 0 || gs === 6) && !festiviUguali ? 'festivi' : 'feriali';
+      disegnaProg();
     }
+    function disegnaProg() {
+      f.querySelectorAll('[data-tgiorni]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tgiorni === giorni)); });
+      var box = $('#tq-prog', f), t = T || { comfort: 20 }, gs = new Date().getDay(), weekend = gs === 0 || gs === 6;
+      if (giorni === 'festivi' && festiviUguali) {
+        box.innerHTML = '<p class="testo-muto">Sabato e domenica seguono le stesse fasce dei feriali.</p>' + barraFasce(prog.feriali, t, weekend) +
+          '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tdiversi>Fasce diverse per il weekend</button></div>';
+        $('[data-tdiversi]', box).onclick = function () { festiviUguali = false; prog.festivi = prog.feriali.map(function (x) { return Object.assign({}, x); }); disegnaProg(); };
+        return;
+      }
+      var l = prog[giorni], oggi = giorni === 'festivi' ? weekend : !weekend || festiviUguali;
+      box.innerHTML = barraFasce(l, t, oggi) + '<ul class="termo-fasce">' + l.map(function (x, i) {
+        return '<li data-i="' + i + '"><input type="time" value="' + esc(x.da) + '" data-k="da" aria-label="Dalle"><span>→</span><input type="time" value="' + esc(x.a === '24:00' ? '00:00' : x.a) + '" data-k="a" aria-label="Alle">' +
+          '<select data-k="t" aria-label="Temperatura">' + opzioniGradi(x.t, true) + '</select><button type="button" class="btn icona" data-tvia aria-label="Togli la fascia">🗑</button></li>';
+      }).join('') + '</ul>' + (l.length ? '' : '<p class="testo-muto">Nessuna fascia: tutto il giorno a temperatura ridotta.</p>') +
+        '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tagg>+ Aggiungi fascia</button>' +
+        (giorni === 'festivi' ? '<button class="btn secondario piccolo" type="button" data-tuguali>Come i feriali</button>' : '') + '</div>';
+      box.querySelectorAll('.termo-fasce li').forEach(function (li) {
+        var i = +li.dataset.i;
+        li.querySelectorAll('[data-k]').forEach(function (el) {
+          el.onchange = function () { var v = el.value; l[i][el.dataset.k] = el.dataset.k === 't' ? (v === '' ? null : +v) : v; disegnaProg(); };
+        });
+        $('[data-tvia]', li).onclick = function () { l.splice(i, 1); disegnaProg(); };
+      });
+      $('[data-tagg]', box).onclick = function () {
+        var ult = l.length ? l[l.length - 1].a : '06:30', da = ult === '24:00' || ult === '00:00' ? '06:30' : ult;
+        var a = ('0' + Math.min(23, +da.slice(0, 2) + 2)).slice(-2) + da.slice(2);
+        l.push({ da: da, a: a, t: null }); disegnaProg();
+      };
+      var bu = $('[data-tuguali]', box); if (bu) bu.onclick = function () { festiviUguali = true; prog.festivi = []; disegnaProg(); };
+    }
+    f.querySelectorAll('[data-tgiorni]').forEach(function (b) { b.onclick = function () { giorni = b.dataset.tgiorni; disegnaProg(); }; });
     function cerca(silenzio) {
       return Store.chiama('termo_sonde').then(function (r) {
         r.sonde.forEach(function (x) { if (!f.sonda.querySelector('option[value="' + x.id + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(x.id) + '">' + esc(x.nome) + ' · ' + gradi(x.t) + '</option>'); });
         if (r.scelta) f.sonda.value = r.scelta;
         if (!silenzio) toast(r.sonde.length ? r.sonde.length + (r.sonde.length === 1 ? ' sensore trovato' : ' sensori trovati') :
-          'Nessun sensore con la temperatura. Nel cloud vedo: ' + ((r.dispositivi || []).join(', ') || 'nessun dispositivo') + '. Premi un attimo il tasto dell\'H&T per svegliarlo e riprova, oppure scrivi il suo ID qui sotto');
+          'Nessun sensore con la temperatura. Nel cloud vedo: ' + ((r.dispositivi || []).join(', ') || 'nessun dispositivo') + '. Premi un attimo il tasto dell\'H&T per svegliarlo e riprova, oppure scrivi il suo ID');
       }).catch(function (e) { if (!silenzio) toast(e.message); });
     }
-    Store.chiama('termo_stato', { aggiorna: true }).then(function (r) { mostra(r.termo, true); if (!r.termo.sonda) cerca(true); }).catch(function (e) { stato.textContent = e.message; });
+    Store.chiama('termo_stato', { aggiorna: true }).then(function (r) { mostra(r.termo, true); if (!r.termo.sonda) cerca(true); }).catch(function (e) { $('#tq-nota', f).textContent = e.message; });
     $('[data-tcerca]', f).onclick = function () { cerca(false); };
     function manda(req, msg) {
-      stato.textContent = '…';
-      return Store.chiama('termo_imposta', req).then(function (r) { mostra(r.termo, false); if (msg) toast(msg); return r; }).catch(function (e) { stato.textContent = e.message; toast(e.message); });
+      $('#tq-nota', f).textContent = '…';
+      return Store.chiama('termo_imposta', req).then(function (r) { mostra(r.termo, false); if (msg) toast(msg); return r; }).catch(function (e) { $('#tq-nota', f).textContent = e.message; toast(e.message); });
     }
     f.querySelectorAll('[data-tdelta]').forEach(function (b) { b.onclick = function () { manda({ delta: +b.dataset.tdelta }); }; });
     $('[data-tmanuale]', f).onclick = function () { manda({ manuale: null }, 'Torna al programma'); };
+    f.querySelectorAll('[data-tmodo]').forEach(function (b) {
+      b.onclick = function () {
+        var m = b.dataset.tmodo;
+        if (m === 'auto' && !(T && T.sonda) && !f.sondaId.value.trim()) { toast('Prima scegli il sensore (Sensore e regolazioni)'); $('.termo-avanzate', f).open = true; return; }
+        manda(m === 'estate' ? { stagione: 'estate' } : m === 'auto' ? { stagione: 'inverno', attivo: true } : { stagione: 'inverno', attivo: false },
+          m === 'estate' ? '☀️ Modalità estate' : m === 'auto' ? '🗓 Termostato automatico' : 'Termostato spento: comanda il TH400');
+      };
+    });
+    $('[data-tsalva-avanzate]', f).onclick = function () {
+      manda({ correzione: f.correzione.value, isteresi: f.isteresi.value, sonda: f.sondaId.value.trim() || f.sonda.value }, 'Sensore e regolazioni salvati');
+    };
     f.onsubmit = function (e) {
       e.preventDefault();
-      manda({ attivo: f.attivo.checked, stagione: f.stagione.value, comfort: f.comfort.value, ridotta: f.ridotta.value, fasce: f.fasce.value, fasceFestivi: f.fasceFestivi.value,
-        correzione: f.correzione.value, isteresi: f.isteresi.value, sonda: f.sondaId.value.trim() || f.sonda.value },
-        f.stagione.value === 'estate' ? '☀️ Modalità estate' : f.attivo.checked ? '🌡 Termostato attivo' : 'Termostato spento');
+      manda({ comfort: f.comfort.value, ridotta: f.ridotta.value, fasce: fasceInTesto(prog.feriali), fasceFestivi: festiviUguali ? '' : fasceInTesto(prog.festivi) }, '🗓 Programma salvato');
     };
     if (!foglio.open) foglio.showModal();
   }
@@ -2294,7 +2402,7 @@
   }
   function tastoModi() {
     var m = modoAttivo();
-    return '<button class="ingranaggio modo-audio" type="button" data-azione="modi" aria-label="Modi audio' + (m ? ': ' + esc(m.nome) : '') + '">' +
+    return '<button class="ingranaggio modo-audio" type="button" data-azione="modi" aria-label="Volume e impostazioni' + (m ? ' (modo: ' + esc(m.nome) + ')' : '') + '">' +
       (m ? '<span aria-hidden="true">' + esc(m.icona) + '</span>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>') + '</button>';
   }
   // se nel frattempo suoneria o Non disturbare sono stati cambiati a mano, il modo non è più "attivo"
@@ -2386,24 +2494,28 @@
   function apriModi() {
     var lista = modi(), att = modoAttivo();
     foglio.classList.remove('visore');
-    foglio.innerHTML = '<form method="dialog" id="form-modi"><div class="maniglia"></div><h3 id="foglio-titolo">Modi e comandi</h3>' +
+    foglio.innerHTML = '<form method="dialog" id="form-modi"><div class="maniglia"></div><h3 id="foglio-titolo">Volume e impostazioni</h3>' +
+      '<div class="tipi due-tasti schede-modi" role="tablist" aria-label="Schede"><button type="button" role="tab" data-scheda-tab="volume" style="--c:var(--ardesia)">🔊 Volume</button><button type="button" role="tab" data-scheda-tab="impostazioni" style="--c:var(--ardesia)">⚙️ Impostazioni</button></div>' +
+      '<div data-scheda="volume">' +
       '<ul class="modi-elenco">' + lista.map(function (m) {
         return '<li><button type="button" class="modo' + (att && att.id === m.id ? ' attivo' : '') + '" data-modo="' + esc(m.id) + '" aria-pressed="' + !!(att && att.id === m.id) + '">' +
           '<span class="modo-icona" aria-hidden="true">' + esc(m.icona) + '</span><span><span class="titolo">' + esc(m.nome) + '</span><span class="meta">' + esc(descriviModo(m)) + '</span></span></button>' +
           '<button type="button" class="btn icona" data-modifica-modo="' + esc(m.id) + '" aria-label="Modifica ' + esc(m.nome) + '">✎</button></li>';
       }).join('') + '</ul>' +
-      '<div class="rotazione-rapida"><span><b>Rotazione schermo</b><span class="testo-muto" id="rot-stato">…</span></span>' +
-      '<span class="tipi due-tasti" role="group" aria-label="Rotazione schermo"><button type="button" data-rot="auto" style="--c:var(--ardesia)">Automatica</button><button type="button" data-rot="bloccata" style="--c:var(--ardesia)">Bloccata</button></span></div>' +
-      '<div class="rotazione-rapida"><span><b>💡 Luci</b><span class="testo-muto">Tuya / Smart Life</span></span><a class="btn piccolo" href="#luci" data-vai-luci>Apri</a></div>' +
-      (Native.isApp ? '<div class="rotazione-rapida"><span><b>📺 TV</b><span class="testo-muto">Telecomando LG</span></span><a class="btn piccolo" href="#tv" data-vai-luci>Apri</a></div>' : '') +
-      (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div><div class="azioni"><button class="btn secondario" type="button" data-termo>🌡 Termostato</button><button class="btn secondario" type="button" data-risc-cloud>☁️ Da fuori casa</button></div>' : '') +
-      '<div class="rotazione-rapida"><span><b>⏰ Sveglie</b><span class="testo-muto">' + esc(riassuntoSveglie()) + '</span></span><button type="button" class="btn piccolo" data-sveglie>Imposta</button></div>' +
       (isAndrea() ? (function () {
         var ta = turnoAuto(), opz = function (sel, extra) { return extra + lista.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.icona + ' ' + m.nome) + '</option>'; }).join(''); };
         return '<div class="rotazione-rapida turno-auto"><span><b>🚒 Modo automatico nei turni</b><span class="testo-muto">' + esc(testoProssimoTurno()) + '</span></span>' +
           '<span class="tipi due-tasti" role="group" aria-label="Modo automatico nei turni"><button type="button" data-tauto="1" style="--c:var(--sangiovese)" aria-pressed="' + ta.attivo + '">Sì</button><button type="button" data-tauto="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.attivo + '">No</button></span>' +
           '<div class="due"><label class="campo">Durante il turno<select name="ta-in">' + opz(ta.inTurno, '') + '</select></label><label class="campo">A fine turno<select name="ta-dopo">' + opz(ta.dopo, '<option value="">Il modo di prima</option>') + '</select></label></div></div>';
       })() : '') +
+      '<div class="azioni"><button class="btn secondario" type="button" data-nuovo-modo>Nuovo modo</button></div></div>' +
+      '<div data-scheda="impostazioni">' +
+      '<div class="rotazione-rapida"><span><b>Rotazione schermo</b><span class="testo-muto" id="rot-stato">…</span></span>' +
+      '<span class="tipi due-tasti" role="group" aria-label="Rotazione schermo"><button type="button" data-rot="auto" style="--c:var(--ardesia)">Automatica</button><button type="button" data-rot="bloccata" style="--c:var(--ardesia)">Bloccata</button></span></div>' +
+      '<div class="rotazione-rapida"><span><b>💡 Luci</b><span class="testo-muto">Tuya / Smart Life</span></span><a class="btn piccolo" href="#luci" data-vai-luci>Apri</a></div>' +
+      (Native.isApp ? '<div class="rotazione-rapida"><span><b>📺 TV</b><span class="testo-muto">Telecomando LG</span></span><a class="btn piccolo" href="#tv" data-vai-luci>Apri</a></div>' : '') +
+      (Native.isApp ? '<div class="rotazione-rapida riscaldamento"><span><b>🔥 Riscaldamento</b><span class="testo-muto" id="risc-stato">…</span></span><span class="tipi tre-tasti" role="group" aria-label="Riscaldamento"><button type="button" data-risc="3600" style="--c:var(--sangiovese)">1 h</button><button type="button" data-risc="7200" style="--c:var(--sangiovese)">2 h</button><button type="button" data-risc="0" style="--c:var(--ardesia)">Spegni</button></span></div><div class="azioni"><button class="btn secondario" type="button" data-termo>🌡 Termostato</button><button class="btn secondario" type="button" data-risc-cloud>☁️ Da fuori casa</button></div>' : '') +
+      '<div class="rotazione-rapida"><span><b>⏰ Sveglie</b><span class="testo-muto">' + esc(riassuntoSveglie()) + '</span></span><button type="button" class="btn piccolo" data-sveglie>Imposta</button></div>' +
       (isAndrea() && Native.isApp ? '<div class="rotazione-rapida prefisso"><span><b>📞 Prefisso sulle chiamate</b><span class="testo-muto" id="pref-stato">…</span></span>' +
         '<span class="tipi due-tasti" role="group" aria-label="Prefisso sulle chiamate"><button type="button" data-pref="1" style="--c:var(--sangiovese)">Sì</button><button type="button" data-pref="0" style="--c:var(--sangiovese)">No</button></span>' +
         '<div class="campo-tris"><label class="campo">Prefisso<input type="text" name="prefisso" inputmode="numeric" maxlength="16" placeholder="41460039"></label>' +
@@ -2414,8 +2526,18 @@
       (Native.isApp ? '<div class="rotazione-rapida dns"><span><b>DNS privato</b><span class="testo-muto" id="dns-stato">…</span></span>' +
         '<span class="tipi due-tasti" role="group" aria-label="DNS privato"><button type="button" data-dns="host" style="--c:var(--ardesia)">Attivo</button><button type="button" data-dns="off" style="--c:var(--ardesia)">Disattivato</button></span>' +
         '<label class="campo dns-host">Indirizzo del DNS<input type="text" name="dnshost" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="120" value="' + esc(dnsHost()) + '" placeholder="es. dns.adguard-dns.com"></label></div>' : '') +
-      '<div class="azioni"><button class="btn secondario" type="button" data-nuovo-modo>Nuovo modo</button><button class="btn secondario" type="submit">Chiudi</button></div></form>';
+      '<div class="rotazione-rapida"><span><b>⚙️ Tutte le impostazioni</b><span class="testo-muto">Collegamento, script, rifiuti, turni, dati personali…</span></span><a class="btn piccolo" href="#altro" data-vai-luci>Apri</a></div>' +
+      '</div>' +
+      '<div class="azioni"><button class="btn secondario" type="submit">Chiudi</button></div></form>';
     var f = $('#form-modi', foglio);
+    // due schede: Volume (modi audio) e Impostazioni (comandi rapidi); ricordo l'ultima aperta
+    function scheda(nome) {
+      scriviLocale('aec.schedaModi', nome);
+      f.querySelectorAll('[data-scheda]').forEach(function (d) { d.hidden = d.dataset.scheda !== nome; });
+      f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.schedaTab === nome)); b.setAttribute('aria-selected', String(b.dataset.schedaTab === nome)); });
+    }
+    f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.onclick = function () { scheda(b.dataset.schedaTab); }; });
+    scheda(leggiLocale('aec.schedaModi', 'volume'));
     function segnaRete(st) {
       var v = $('#vpn-stato', f), d = $('#dns-stato', f);
       if (v) v.textContent = st.vpn ? 'Collegata' : (st.forticlient === false ? 'FortiClient non installato' : 'Non collegata');

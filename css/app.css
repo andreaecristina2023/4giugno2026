@@ -664,3 +664,33 @@ a.contatto[data-naviga-lat], a.contatto[data-naviga-q] { text-decoration: none; 
 .tv-numeri summary { color: var(--muschio); cursor: pointer; }
 .tv-griglia { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
 .tv-app { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---- termostato ---- */
+.termo-quadrante { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; margin: 4px 0 10px; }
+.termo-col { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border-radius: 16px; background: var(--superficie); border: 1px solid var(--confine); text-align: center; }
+.termo-etichetta { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
+.termo-grande { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.termo-grande.voluta { color: var(--sangiovese); min-width: 3.2ch; }
+.termo-regola { display: flex; align-items: center; gap: 6px; }
+.termo-tasto { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--sangiovese); background: transparent; color: var(--sangiovese); font-size: 26px; font-weight: 700; line-height: 1; cursor: pointer; }
+.termo-tasto:disabled { opacity: .3; cursor: default; }
+.termo-riga { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.termo-chip { display: inline-block; padding: 6px 12px; border-radius: 999px; background: var(--superficie); border: 1px solid var(--confine); font-weight: 700; font-size: 15px; }
+.termo-chip.acceso { background: var(--sangiovese); border-color: var(--sangiovese); color: var(--su-colore); }
+.termo-nota { margin: 6px 0 10px; font-size: 14px; }
+.termo-modi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.termo-titoletto { margin: 16px 0 8px; }
+.termo-giorni { margin-bottom: 10px; }
+.termo-barra { position: relative; height: 28px; border-radius: 8px; background: var(--superficie); border: 1px solid var(--confine); overflow: hidden; }
+.termo-barra span { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.termo-barra i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ardesia); }
+.termo-ore { display: flex; justify-content: space-between; font-size: 11px; opacity: .7; margin: 2px 0 8px; }
+.termo-fasce { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.termo-fasce li { display: grid; grid-template-columns: 1fr auto 1fr 1.1fr auto; gap: 6px; align-items: center; }
+.termo-fasce input, .termo-fasce select { min-width: 0; width: 100%; font: inherit; font-size: 15px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--confine); background: var(--superficie); color: inherit; }
+.termo-avanzate { margin: 14px 0 6px; }
+.termo-avanzate summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+/* ---- foglio Volume / Impostazioni ---- */
+.schede-modi { margin: 0 0 12px; }
+.schede-modi + [data-scheda] { display: block; }
+[data-scheda][hidden] { display: none !important; }
