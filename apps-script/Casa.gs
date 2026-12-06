@@ -1044,7 +1044,8 @@ function termoImposta(req) {
   });
   if (req.correzione !== undefined && isFinite(+req.correzione)) t.correzione = Math.max(-5, Math.min(5, Math.round(+req.correzione * 10) / 10));
   if (req.stagione === 'estate' || req.stagione === 'inverno') { t.stagione = req.stagione; if (t.stagione === 'estate') delete t.manuale; }
-  if (req.sonda !== undefined) t.sonda = String(req.sonda || '').toLowerCase().replace(/[^0-9a-z]/g, '');
+  // accetta anche «shellyhtg3-e4b063a1b2c3» o il MAC con i due punti: tengo solo l'ID esadecimale
+  if (req.sonda !== undefined) t.sonda = String(req.sonda || '').toLowerCase().split('-').pop().replace(/[^0-9a-z]/g, '');
   if (req.delta) { var ob = termoObiettivo(t); var nuovo = num(ob.t + (+req.delta), 5, 28); t.manuale = { t: nuovo, fino: ob.manuale ? ob.fino : (ob.fino || Date.now() + 4 * 3600000) }; }
   if (req.manuale === null) delete t.manuale;
   if (req.attivo !== undefined) { t.attivo = !!req.attivo; if (!t.attivo) delete t.manuale; }
@@ -1058,14 +1059,24 @@ function termoCercaSonde() {
   if (!c.server || !c.auth) throw new Error('Collega prima Shelly Cloud');
   var r = UrlFetchApp.fetch(c.server + '/device/all_status', { method: 'post', payload: { auth_key: c.auth }, muteHttpExceptions: true });
   if (r.getResponseCode() >= 300) throw new Error('Shelly Cloud risponde ' + r.getResponseCode());
-  var j = JSON.parse(r.getContentText() || '{}'), tutti = ((j.data || {}).devices_status) || {}, l = [];
+  var j = JSON.parse(r.getContentText() || '{}'), tutti = ((j.data || {}).devices_status) || {}, l = [], visti = [];
   Object.keys(tutti).forEach(function (id) {
     var s = tutti[id] || {}, te = s['temperature:0'] || (s.tmp ? { tC: s.tmp.tC !== undefined ? s.tmp.tC : s.tmp.value } : null);
-    if (te && te.tC !== undefined) l.push({ id: String(id).toLowerCase(), t: te.tC, nome: ((s.sys || {}).device_name) || ((s.getinfo || {}).fw_info || {}).device || id });
+    var nome = ((s.sys || {}).device_name) || (s._dev_info || {}).code || ((s.getinfo || {}).fw_info || {}).device || id;
+    visti.push(String(nome));
+    if (te && te.tC !== undefined) l.push({ id: String(id).toLowerCase(), t: te.tC, nome: nome });
   });
+  // il sensore a batteria (H&T) dorme e a volte manca da all_status: provo anche l'ID scritto a mano
   var t = termoConf();
+  if (t.sonda && !l.some(function (x) { return x.id === t.sonda; })) {
+    try {
+      var g = shCloud('/v2/devices/api/get', { ids: [t.sonda], select: ['status'] }, c);
+      var d = (Array.isArray(g) ? g : (g.data || []))[0], lt = termoLetturaSonda(d);
+      if (lt) l.push({ id: t.sonda, t: lt.misurata, nome: 'H&T (ID ' + t.sonda + ')' });
+    } catch (e) { /* niente */ }
+  }
   if (!t.sonda && l.length === 1) { t.sonda = l[0].id; termoSalva(t); }
-  return { ok: true, sonde: l, scelta: termoConf().sonda };
+  return { ok: true, sonde: l, scelta: termoConf().sonda, dispositivi: visti };
 }
 
 // ---------------- Spotify (servizio online, per la sveglia) ----------------

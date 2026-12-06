@@ -2137,6 +2137,7 @@
       '<label class="campo">Isteresi (°)<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><input type="number" name="isteresi" min="0.1" max="2" step="0.1"></label>' +
       '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
       '<div class="azioni"><button class="btn secondario" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
+      '<label class="campo">ID del sensore (se non lo trova)<span class="aiuto">App Shelly → H&amp;T → Impostazioni → Informazioni sul dispositivo → ID dispositivo (es. e4b063a1b2c3). Poi Salva.</span><input type="text" name="sondaId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. e4b063a1b2c3"></label>' +
       '<p class="testo-muto">Il termostato gira nello script del foglio ogni 5 minuti, anche a telefoni spenti. Accende la caldaia con lo Shelly sempre per 15 minuti alla volta: se qualcosa si ferma, la caldaia si spegne da sola. Il TH400 resta in parallelo: tienilo basso (es. 16°) come sicurezza antigelo. I tasti 1 h / 2 h restano come «forza acceso»: il termostato non li interrompe.</p>' +
       '<div class="azioni"><button class="btn" type="submit">Salva</button><button class="btn secondario" type="button" data-chiudi>Chiudi</button></div></div></form>';
     var f = $('#form-termo', foglio), stato = $('#termo-stato', f);
@@ -2156,7 +2157,8 @@
       return Store.chiama('termo_sonde').then(function (r) {
         r.sonde.forEach(function (x) { if (!f.sonda.querySelector('option[value="' + x.id + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(x.id) + '">' + esc(x.nome) + ' · ' + gradi(x.t) + '</option>'); });
         if (r.scelta) f.sonda.value = r.scelta;
-        if (!silenzio) toast(r.sonde.length ? r.sonde.length + (r.sonde.length === 1 ? ' sensore trovato' : ' sensori trovati') : 'Nessun sensore di temperatura nell\'account Shelly');
+        if (!silenzio) toast(r.sonde.length ? r.sonde.length + (r.sonde.length === 1 ? ' sensore trovato' : ' sensori trovati') :
+          'Nessun sensore con la temperatura. Nel cloud vedo: ' + ((r.dispositivi || []).join(', ') || 'nessun dispositivo') + '. Premi un attimo il tasto dell\'H&T per svegliarlo e riprova, oppure scrivi il suo ID qui sotto');
       }).catch(function (e) { if (!silenzio) toast(e.message); });
     }
     Store.chiama('termo_stato', { aggiorna: true }).then(function (r) { mostra(r.termo, true); if (!r.termo.sonda) cerca(true); }).catch(function (e) { stato.textContent = e.message; });
@@ -2170,7 +2172,7 @@
     f.onsubmit = function (e) {
       e.preventDefault();
       manda({ attivo: f.attivo.checked, stagione: f.stagione.value, comfort: f.comfort.value, ridotta: f.ridotta.value, fasce: f.fasce.value, fasceFestivi: f.fasceFestivi.value,
-        correzione: f.correzione.value, isteresi: f.isteresi.value, sonda: f.sonda.value },
+        correzione: f.correzione.value, isteresi: f.isteresi.value, sonda: f.sondaId.value.trim() || f.sonda.value },
         f.stagione.value === 'estate' ? '☀️ Modalità estate' : f.attivo.checked ? '🌡 Termostato attivo' : 'Termostato spento');
     };
     if (!foglio.open) foglio.showModal();
