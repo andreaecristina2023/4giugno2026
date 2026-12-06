@@ -700,3 +700,10 @@ a.contatto[data-naviga-lat], a.contatto[data-naviga-q] { text-decoration: none; 
 .spesa-sugg { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; }
 .chip-sugg { border: 1px solid var(--confine); background: var(--superficie); color: inherit; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 15px; cursor: pointer; }
 .chip-sugg:active { background: var(--sangiovese); color: var(--su-colore); border-color: var(--sangiovese); }
+/* Volume e impostazioni: spazio uguale tra i riquadri di ogni scheda e prima di «Tutte le impostazioni» */
+#form-modi [data-scheda] { display: grid; gap: 8px; }
+#form-modi [data-scheda] > .rotazione-rapida + .rotazione-rapida { margin-top: 0; }
+#form-modi [data-scheda] + .rotazione-rapida, #form-modi [data-scheda] ~ .rotazione-rapida { margin-top: 12px; }
+#form-modi .azioni { margin-top: 4px; }
+.rotazione-rapida .risc-azioni { grid-column: 1 / -1; margin-top: 0; }
+.rotazione-rapida .risc-azioni .btn { flex: 1; }
