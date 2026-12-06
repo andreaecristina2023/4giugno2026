@@ -197,6 +197,7 @@ var Native = (function () {
     prefissoImposta: function (o) { return AudioPl ? AudioPl.prefissoImposta(o || {}) : soloApp(); },
     prefissoRuolo: function () { return AudioPl ? AudioPl.prefissoRuolo() : soloApp(); },
     permessoChiamate: function () { return AudioPl ? AudioPl.permessoChiamate() : soloApp(); },
+    prendiRotta: function () { return AudioPl && AudioPl.prendiRotta ? AudioPl.prendiRotta() : Promise.resolve({}); },
     // dati per il widget "A&C Comandi": { modi, andrea, dnsHost }
     salvaWidget: function (dati) {
       if (!AudioPl) return Promise.resolve();

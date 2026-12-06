@@ -111,7 +111,8 @@ public class ComandiWidget extends AppWidgetProvider {
 
         // TV: telecomando a comparsa e accendi/spegni
         boolean tvOk = !TvCasa.conf(c).optString("chiave").isEmpty();
-        Intent tvi = tvOk ? new Intent(c, TvPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK) : apriApp;
+        Intent tvi = tvOk ? new Intent(c, TvPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            : new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("rotta", "tv");
         v.setOnClickPendingIntent(R.id.c_tv, PendingIntent.getActivity(c, 116, tvi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         // 🔥 riscaldamento (al posto di Accendi TV: la TV si accende dal telecomando a comparsa)
         Intent ri = new Intent(c, RiscaldamentoPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

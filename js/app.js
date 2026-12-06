@@ -20,6 +20,34 @@
   function rifiuti() { return Store.settings().rifiuti; }
   function voci() { return Store.lista().filter(function (v) { return v.tipo !== 'spesa' && v.tipo !== 'nota' && v.tipo !== 'carta' && v.tipo !== 'bolletta' && v.tipo !== 'iban' && v.tipo !== 'prodotto' && v.tipo !== 'prezzovolo'; }); }
   // nomi per il suggerimento della lista della spesa: catalogo + prodotti salvati dall'utente (senza doppioni)
+  // aggiunge una voce alla lista della spesa e lascia il cursore nel campo per la successiva
+  function aggiungiSpesa(v) {
+    v = String(v || '').trim();
+    if (v) {
+      Store.upsert({ tipo: 'spesa', titolo: v, fatto: false });
+      // se il prodotto non è nel catalogo, lo salvo nel database per la prossima volta
+      var gia = nomiCatalogoSpesa().some(function (n) { return n.toLowerCase() === v.toLowerCase(); });
+      if (!gia) { Store.upsert({ tipo: 'prodotto', titolo: v }); toast('Aggiunto anche ai suggerimenti'); }
+    }
+    vistaLista();
+    var nuovo = vista.querySelector('#form-spesa [name=voce]'); if (nuovo) nuovo.focus();
+  }
+  // suggerimenti sotto il campo (al posto del menu a tendina di Android che copriva tutto):
+  // solo dopo aver scritto, al massimo 8, prima quelli che iniziano con il testo; esclusi quelli già da comprare
+  function suggerisciSpesa(q) {
+    var box = document.getElementById('spesa-sugg'); if (!box) return;
+    q = String(q || '').trim().toLowerCase();
+    if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+    var gia = {}; Store.lista().forEach(function (v) { if (v.tipo === 'spesa' && !v.fatto) gia[String(v.titolo).toLowerCase()] = true; });
+    var inizio = [], dentro = [];
+    nomiCatalogoSpesa().forEach(function (n) {
+      var k = n.toLowerCase(); if (gia[k] || k === q) return;
+      if (k.indexOf(q) === 0) inizio.push(n); else if (k.indexOf(q) > 0) dentro.push(n);
+    });
+    var l = inizio.concat(dentro).slice(0, 8);
+    box.innerHTML = l.map(function (n) { return '<button type="button" class="chip-sugg" role="option" data-sugg-spesa="' + esc(n) + '">' + esc(n) + '</button>'; }).join('');
+    box.hidden = !l.length;
+  }
   function nomiCatalogoSpesa() {
     var visti = {}, out = [];
     CATALOGO_SPESA.concat(Store.lista().filter(function (v) { return v.tipo === 'prodotto'; }).map(function (v) { return v.titolo; })).forEach(function (n) {
@@ -528,7 +556,8 @@
     var note = tutte.filter(function (v) { return v.tipo === 'nota'; }).sort(function (a, b) { return b.aggiornato - a.aggiornato; });
     segnaLette(note);
     var h = testata('Lista e note', daFare.length ? daFare.length + ' da comprare' : 'Tutto preso');
-    h += '<h2>Lista della spesa</h2><form id="form-spesa" class="sezione" style="display:flex;gap:8px"><input type="text" name="voce" maxlength="80" placeholder="Aggiungi alla lista" aria-label="Aggiungi alla lista" list="catalogo-spesa" autocomplete="off" style="flex:1"><datalist id="catalogo-spesa">' + nomiCatalogoSpesa().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist><button class="btn" type="submit">Aggiungi</button></form>';
+    h += '<h2>Lista della spesa</h2><form id="form-spesa" class="sezione" style="display:flex;gap:8px"><input type="text" name="voce" maxlength="80" placeholder="Aggiungi alla lista" aria-label="Aggiungi alla lista" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" style="flex:1;min-width:0"><button class="btn" type="submit">Aggiungi</button></form>' +
+      '<div class="spesa-sugg" id="spesa-sugg" role="listbox" aria-label="Suggerimenti" hidden></div>';
     h += '<div class="sezione lista-spesa">' + daFare.concat(fatte).map(function (x) {
       return '<div class="spesa-riga' + (x.fatto ? ' fatta' : '') + '"><button type="button" class="spunta" data-spunta-spesa="' + esc(x.id) + '" aria-pressed="' + (!!x.fatto) + '" aria-label="Segna ' + esc(x.titolo) + '">' + (x.fatto ? '✓' : '') + '</button>' +
         '<span class="spesa-testo">' + esc(x.titolo) + '</span><button type="button" class="togli" data-elimina-spesa="' + esc(x.id) + '" aria-label="Elimina ' + esc(x.titolo) + '">✕</button></div>';
@@ -1773,6 +1802,10 @@
     disegna();
   }
   Store.on(disegnaSeLibero);
+  vista.addEventListener('input', function (e) { if (e.target.name === 'voce' && e.target.closest('#form-spesa')) suggerisciSpesa(e.target.value); });
+  // il tocco su un suggerimento non deve togliere il cursore dal campo (la tastiera resta aperta)
+  vista.addEventListener('pointerdown', function (e) { if (e.target.closest('[data-sugg-spesa]')) e.preventDefault(); });
+  vista.addEventListener('click', function (e) { var b = e.target.closest('[data-sugg-spesa]'); if (b) aggiungiSpesa(b.dataset.suggSpesa); });
   Store.on(aggiornaPallino); aggiornaPallino();
 
   Album.init({ esc: esc, toast: toast, foglio: foglio, ridisegna: function () { if (rotta() === 'album' && !foglio.open) disegna(); } });
@@ -1943,16 +1976,7 @@
   vista.addEventListener('submit', function (e) {
     if (e.target.id === 'form-spesa') {
       e.preventDefault();
-      var v = e.target.voce.value.trim();
-      if (v) {
-        Store.upsert({ tipo: 'spesa', titolo: v, fatto: false });
-        // se il prodotto non è nel catalogo, lo salvo nel database per la prossima volta
-        var gia = nomiCatalogoSpesa().some(function (n) { return n.toLowerCase() === v.toLowerCase(); });
-        if (!gia) { Store.upsert({ tipo: 'prodotto', titolo: v }); toast('Aggiunto anche ai suggerimenti'); }
-      }
-      e.target.reset(); vistaLista();
-      // resto nel campo per aggiungere subito la voce successiva
-      var nuovo = vista.querySelector('#form-spesa [name=voce]'); if (nuovo) nuovo.focus();
+      aggiungiSpesa(e.target.voce.value);
       return;
     }
     if (e.target.id === 'form-turni') {
@@ -3022,6 +3046,8 @@
   disegna();
   verificaModo();
   datiWidgetComandi();
+  // aperta da un widget su una pagina precisa (es. telecomando TV)
+  if (Native.isApp) Native.audio.prendiRotta().then(function (r) { if (r && r.rotta) location.hash = '#' + r.rotta; }).catch(function () {});
   Store.sync();
   // nell'app: carico l'elenco dell'album all'avvio, così il widget foto si aggiorna anche senza aprire l'album
   if (Native.isApp && Store.configurato()) setTimeout(function () { Album.aggiorna(); }, 4000);

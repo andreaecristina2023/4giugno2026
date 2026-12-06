@@ -72,7 +72,7 @@ public class TvPopup extends Activity {
         TextView app = new TextView(this);
         app.setText("Telecomando completo in A&C ›"); app.setTextColor(muschio); app.setTextSize(13);
         app.setPadding(dp(4), dp(8), dp(4), 0);
-        app.setOnClickListener(v -> { startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish(); });
+        app.setOnClickListener(v -> { startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("rotta", "tv")); finish(); });
         scheda.addView(app);
     }
 

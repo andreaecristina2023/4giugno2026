@@ -696,3 +696,7 @@ a.contatto[data-naviga-lat], a.contatto[data-naviga-q] { text-decoration: none; 
 [data-scheda][hidden] { display: none !important; }
 .tipi.schede-modi { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .tipi.schede-modi button { font-size: 13px; padding: 9px 2px; white-space: nowrap; }
+/* suggerimenti della lista della spesa */
+.spesa-sugg { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; }
+.chip-sugg { border: 1px solid var(--confine); background: var(--superficie); color: inherit; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 15px; cursor: pointer; }
+.chip-sugg:active { background: var(--sangiovese); color: var(--su-colore); border-color: var(--sangiovese); }

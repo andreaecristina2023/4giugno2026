@@ -508,6 +508,15 @@ public class AudioModiPlugin extends Plugin {
         rispondi(call, PrefissoChiamate.stato(getContext()));
     }
 
+    /** Pagina chiesta dal widget all'apertura dell'app (es. "tv"), poi dimenticata. */
+    @PluginMethod
+    public void prendiRotta(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("rotta", MainActivity.rottaInAttesa);
+        MainActivity.rottaInAttesa = null;
+        call.resolve(r);
+    }
+
     /** Il sito ha salvato modi o impostazioni: ridisegno il widget. */
     @PluginMethod
     public void aggiornaWidget(PluginCall call) {
