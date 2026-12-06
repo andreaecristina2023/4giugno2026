@@ -2133,7 +2133,7 @@
       '<label class="campo">Temperatura ridotta<span class="aiuto">Fuori dalle fasce (notte, casa vuota)</span><input type="number" name="ridotta" min="5" max="28" step="0.5"></label>' +
       '<label class="campo">Fasce lunedì–venerdì<span class="aiuto">Quante vuoi, ognuna con la sua temperatura: 06:30-08:30=20, 12:00-14:00=19, 17:00-23:00=21</span><input type="text" name="fasce" autocomplete="off"></label>' +
       '<label class="campo">Fasce sabato e domenica<span class="aiuto">Vuoto = come i feriali</span><input type="text" name="fasceFestivi" autocomplete="off" placeholder="es. 08:00-23:00=20.5"></label>' +
-      '<label class="campo">Correzione del sensore (°)<span class="aiuto">Si somma alla temperatura misurata: es. −0,5 se il sensore segna mezzo grado in più del termometro a 1,5 m</span><input type="number" name="correzione" min="-5" max="5" step="0.1"></label>' +
+      '<label class="campo">Correzione del sensore (°)<span class="aiuto">Si somma alla temperatura misurata: es. −0,5 se il sensore segna mezzo grado in più del termometro a 1,5 m</span><select name="correzione">' + (function () { var o = ''; for (var i = -50; i <= 50; i++) { var v = (i / 10).toFixed(1); o += '<option value="' + v + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i / 10).toFixed(1).replace('.', ',') + '°' + (i ? '' : ' (nessuna)') + '</option>'; } return o; })() + '</select></label>' +
       '<label class="campo">Isteresi (°)<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><input type="number" name="isteresi" min="0.1" max="2" step="0.1"></label>' +
       '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
       '<div class="azioni"><button class="btn secondario" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
@@ -2148,7 +2148,7 @@
       scriviLocale('aec.termoStagione', t.stagione || 'inverno');
       if (!campi) return;
       scriviLocale('aec.termoStagione', t.stagione || 'inverno');
-      f.stagione.value = t.stagione || 'inverno'; f.fasceFestivi.value = t.fasceFestivi || ''; f.correzione.value = t.correzione || 0;
+      f.stagione.value = t.stagione || 'inverno'; f.fasceFestivi.value = t.fasceFestivi || ''; f.correzione.value = (Math.round((+t.correzione || 0) * 10) / 10).toFixed(1);
       f.attivo.checked = !!t.attivo; f.comfort.value = t.comfort; f.ridotta.value = t.ridotta; f.fasce.value = t.fasce || ''; f.isteresi.value = t.isteresi;
       if (t.sonda && !f.sonda.querySelector('option[value="' + t.sonda + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(t.sonda) + '">' + esc(t.sonda) + '</option>');
       f.sonda.value = t.sonda || '';
