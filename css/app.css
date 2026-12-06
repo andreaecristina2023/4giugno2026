@@ -707,3 +707,9 @@ a.contatto[data-naviga-lat], a.contatto[data-naviga-q] { text-decoration: none; 
 #form-modi .azioni { margin-top: 4px; }
 .rotazione-rapida .risc-azioni { grid-column: 1 / -1; margin-top: 0; }
 .rotazione-rapida .risc-azioni .btn { flex: 1; }
+/* ingranaggio con il segno del modo attivo */
+.ingranaggio.modo-audio { position: relative; }
+.ingranaggio .modo-segno { position: absolute; right: -4px; bottom: -4px; font-size: 13px; line-height: 1; }
+/* «Volume e impostazioni»: foglio sempre a tutta altezza, così cambiando scheda non salta */
+dialog.foglio:has(#form-modi) { height: 92vh; height: 92dvh; }
+dialog.foglio:has(#form-modi) #form-modi { min-height: 100%; box-sizing: border-box; }

@@ -2425,9 +2425,10 @@
     return p.join(' · ');
   }
   function tastoModi() {
+    // ingranaggio: apre «Volume e impostazioni»; il modo attivo resta come piccolo segno nell'angolo
     var m = modoAttivo();
     return '<button class="ingranaggio modo-audio" type="button" data-azione="modi" aria-label="Volume e impostazioni' + (m ? ' (modo: ' + esc(m.nome) + ')' : '') + '">' +
-      (m ? '<span aria-hidden="true">' + esc(m.icona) + '</span>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>') + '</button>';
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>' + (m ? '<span class="modo-segno" aria-hidden="true">' + esc(m.icona) + '</span>' : '') + '</button>';
   }
   // se nel frattempo suoneria o Non disturbare sono stati cambiati a mano, il modo non è più "attivo"
   function verificaModo() {
