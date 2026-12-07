@@ -106,6 +106,7 @@ function doPost(e) {
     else if (req.azione === 'termo_stato') out = termoStato(req);
     else if (req.azione === 'termo_imposta') out = termoImposta(req);
     else if (req.azione === 'termo_sonde') out = termoCercaSonde();
+    else if (req.azione === 'termo_taratura') out = termoTaratura(req);
     else if (req.azione === 'script_aggiorna') out = aggiornaDaGithub({ forza: !!req.forza, url: req.url });
     else if (req.azione === 'script_ripristina') out = ripristinaScript({ url: req.url });
     else if (req.azione === 'script_info') out = infoScript();
@@ -950,7 +951,8 @@ function shellyCloud(req) {
 // ---------------- Termostato (Shelly H&T Gen3 + Shelly 1 Gen3 sulla caldaia, via Shelly Cloud) ----------------
 // Gira qui ogni 5 minuti, anche a telefoni spenti. Accende sempre con spegnimento automatico dopo 15 minuti:
 // se lo script si ferma, la caldaia si spegne da sola e torna a comandare il termostato di casa (TH400).
-var TERMO_DEF = { attivo: false, stagione: 'inverno', comfort: 20, ridotta: 17, fasce: '06:30-08:30, 17:00-23:00', fasceFestivi: '', isteresi: 0.3, correzione: 0, sonda: '' };
+var TERMO_DEF = { attivo: false, stagione: 'inverno', comfort: 20, ridotta: 17, fasce: '06:30-08:30, 17:00-23:00', fasceFestivi: '', isteresi: 0.3, correzione: 0, correzioneH: 0, correzioneAuto: true, tarature: [], sonda: '' };
+var FOGLIO_SENSORE = 'Sensore'; // storico delle letture del sensore (ogni ~10 minuti, ~30 giorni) per la taratura
 function termoConf() {
   var t = {}; try { t = JSON.parse(PropertiesService.getScriptProperties().getProperty('TERMO') || '{}'); } catch (e) { t = {}; }
   return Object.assign({}, TERMO_DEF, t);
@@ -1012,7 +1014,12 @@ function termoGiro() {
     var acceso = !!rel.output;
     r = { quando: Date.now(), acceso: acceso, fine: acceso && rel.timer_started_at && rel.timer_duration ? Math.round((rel.timer_started_at + rel.timer_duration) * 1000) : 0 };
     var letto = t.sonda ? termoLetturaSonda(m[t.sonda]) : null;
-    if (letto) { letto.t = Math.round((letto.misurata + (+t.correzione || 0)) * 10) / 10; r.sonda = letto; t.sondaVista = Date.now(); } else if (t.ultimo && t.ultimo.sonda) r.sonda = t.ultimo.sonda;
+    if (letto) {
+      letto.t = Math.round((letto.misurata + (+t.correzione || 0)) * 10) / 10;
+      if (letto.h != null) { letto.hMisurata = letto.h; letto.h = Math.max(0, Math.min(100, Math.round(letto.h + (+t.correzioneH || 0)))); }
+      r.sonda = letto; t.sondaVista = Date.now();
+      if (!t.logUltimo || Date.now() - t.logUltimo > 9 * 60000) { try { sensoreRegistra(letto); t.logUltimo = Date.now(); } catch (e) { } }
+    } else if (t.ultimo && t.ultimo.sonda) r.sonda = t.ultimo.sonda;
     var ob = termoObiettivo(t); r.obiettivo = ob;
     if (t.manuale && !ob.manuale) delete t.manuale;
     if (!t.attivo || t.stagione === 'estate') {
@@ -1037,9 +1044,79 @@ function termoTrigger(on) {
   ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'termoGiro') ScriptApp.deleteTrigger(x); });
   if (on) ScriptApp.newTrigger('termoGiro').timeBased().everyMinutes(5).create();
 }
+// ---- storico del sensore e taratura con un termometro/igrometro di riferimento ----
+function sensoreFoglio() {
+  var ss = foglio(), sh = ss.getSheetByName(FOGLIO_SENSORE);
+  if (!sh) { sh = ss.insertSheet(FOGLIO_SENSORE); sh.appendRow(['quando', 'temperatura misurata', 'umidità misurata']); sh.setFrozenRows(1); }
+  return sh;
+}
+function sensoreRegistra(l) {
+  var sh = sensoreFoglio();
+  sh.appendRow([new Date(), l.misurata, l.hMisurata != null ? l.hMisurata : (l.h != null ? l.h : '')]);
+  if (sh.getLastRow() > 4700) sh.deleteRows(2, 300); // circa 30 giorni
+}
+// lettura del sensore più vicina a «quando» (entro 20 minuti)
+function sensoreVicino(quando) {
+  var sh = sensoreFoglio(), n = sh.getLastRow() - 1;
+  if (n < 1) return null;
+  var v = sh.getRange(2, 1, n, 3).getValues(), meglio = null, dm = 20 * 60000 + 1;
+  for (var i = v.length - 1; i >= 0; i--) {
+    var q = v[i][0] instanceof Date ? v[i][0].getTime() : 0; if (!q) continue;
+    var d = Math.abs(q - quando);
+    if (d < dm) { dm = d; meglio = { quando: q, t: +v[i][1], h: v[i][2] === '' ? null : +v[i][2] }; }
+    if (q < quando - 20 * 60000) break;
+  }
+  return meglio;
+}
+function mediana(l) { if (!l.length) return null; var a = l.slice().sort(function (x, y) { return x - y; }), m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+// correzioni calcolate dalle ultime 20 misure di confronto: mediana delle differenze (resiste alle misure sbagliate) e scarto
+function termoCalcolo(t) {
+  var l = (t.tarature || []).slice(-20), dT = l.map(function (x) { return x.rifT - x.senT; });
+  var dH = l.filter(function (x) { return x.rifH != null && x.senH != null; }).map(function (x) { return x.rifH - x.senH; });
+  var mT = mediana(dT), mH = mediana(dH);
+  var sc = function (d, m) { return d.length > 1 ? Math.sqrt(d.reduce(function (s, x) { return s + (x - m) * (x - m); }, 0) / (d.length - 1)) : null; };
+  return { n: dT.length, nH: dH.length, t: mT == null ? null : Math.round(mT * 10) / 10, h: mH == null ? null : Math.round(mH),
+    scartoT: mT == null ? null : (function (x) { return x == null ? null : Math.round(x * 100) / 100; })(sc(dT, mT)),
+    scartoH: mH == null ? null : (function (x) { return x == null ? null : Math.round(x * 10) / 10; })(sc(dH, mH)) };
+}
+function termoApplicaCalcolo(t) {
+  if (t.correzioneAuto === false) return;
+  var c = termoCalcolo(t);
+  if (c.t != null) t.correzione = Math.max(-5, Math.min(5, c.t));
+  if (c.h != null) t.correzioneH = Math.max(-25, Math.min(25, c.h));
+}
+// { quando: ms, rifT, rifH? } aggiunge una misura di confronto; { togli: quando } la toglie; { auto: bool } usa o no il calcolo
+function termoTaratura(req) {
+  var t = termoConf(); t.tarature = t.tarature || [];
+  if (req.togli !== undefined) t.tarature = t.tarature.filter(function (x) { return x.quando !== +req.togli; });
+  if (req.auto !== undefined) t.correzioneAuto = !!req.auto;
+  if (req.rifT !== undefined && req.rifT !== '') {
+    var rifT = +String(req.rifT).replace(',', '.'), rifH = req.rifH === undefined || req.rifH === '' || req.rifH === null ? null : +String(req.rifH).replace(',', '.');
+    if (!isFinite(rifT) || rifT < 0 || rifT > 40) throw new Error('Temperatura del termometro non valida');
+    if (rifH != null && (!isFinite(rifH) || rifH < 0 || rifH > 100)) throw new Error('Umidità non valida (0-100%)');
+    if (!t.tarature.length) t.correzioneAuto = true; // prima misura: da qui in avanti la correzione la calcolo io
+    var quando = +req.quando || Date.now();
+    if (quando > Date.now() + 5 * 60000) throw new Error('L\'ora è nel futuro');
+    var sen = sensoreVicino(quando);
+    // adesso e nessuna lettura in archivio: leggo il sensore al volo
+    if (!sen && Math.abs(Date.now() - quando) < 10 * 60000 && t.sonda) {
+      var l = termoLetturaSonda(shLeggiTutti([t.sonda], shConf())[t.sonda]);
+      if (l) { sen = { quando: Date.now(), t: l.misurata, h: l.h }; try { sensoreRegistra(l); } catch (e) { } }
+    }
+    if (!sen) throw new Error('Nessuna lettura del sensore vicino a quell\'ora (lo storico parte da quando il termostato gira, ogni ~10 minuti)');
+    t.tarature.push({ quando: quando, rifT: Math.round(rifT * 10) / 10, rifH: rifH == null ? null : Math.round(rifH), senT: sen.t, senH: sen.h, senQuando: sen.quando });
+    t.tarature.sort(function (a, b) { return a.quando - b.quando; });
+    if (t.tarature.length > 40) t.tarature = t.tarature.slice(-40);
+  }
+  termoApplicaCalcolo(t);
+  termoSalva(t);
+  return termoRisposta(t);
+}
+
 function termoRisposta(t) {
   t = t || termoConf();
-  return { ok: true, termo: { attivo: !!t.attivo, stagione: t.stagione, fasceFestivi: t.fasceFestivi, correzione: t.correzione, comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
+  return { ok: true, termo: { attivo: !!t.attivo, stagione: t.stagione, fasceFestivi: t.fasceFestivi, correzione: t.correzione,
+    correzioneH: t.correzioneH || 0, correzioneAuto: t.correzioneAuto !== false, tarature: t.tarature || [], calcolo: termoCalcolo(t), comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
     obiettivo: termoObiettivo(t), ultimo: t.ultimo || null, giro: ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'termoGiro'; }) } };
 }
 // aprendo il termostato rileggo dal cloud solo se l'ultimo controllo ha più di un minuto (meno richieste a Shelly)
@@ -1058,7 +1135,10 @@ function termoImposta(req) {
     if (righe.length !== termoFasce(req[k]).length) throw new Error('Fasce non valide: scrivi tipo 06:30-08:30, 17:00-23:00=21 (temperatura tra 5 e 28)');
     t[k] = String(req[k]);
   });
-  if (req.correzione !== undefined && isFinite(+req.correzione)) t.correzione = Math.max(-5, Math.min(5, Math.round(+req.correzione * 10) / 10));
+  if (req.correzione !== undefined && isFinite(+req.correzione)) { t.correzione = Math.max(-5, Math.min(5, Math.round(+req.correzione * 10) / 10)); if (req.correzioneAuto === undefined) t.correzioneAuto = false; }
+  if (req.correzioneH !== undefined && isFinite(+req.correzioneH)) t.correzioneH = Math.max(-25, Math.min(25, Math.round(+req.correzioneH)));
+  if (req.correzioneAuto !== undefined) t.correzioneAuto = !!req.correzioneAuto;
+  termoApplicaCalcolo(t);
   if (req.stagione === 'estate' || req.stagione === 'inverno') { t.stagione = req.stagione; if (t.stagione === 'estate') delete t.manuale; }
   // accetta anche «shellyhtg3-e4b063a1b2c3» o il MAC con i due punti: tengo solo l'ID esadecimale
   if (req.sonda !== undefined) t.sonda = String(req.sonda || '').toLowerCase().split('-').pop().replace(/[^0-9a-z]/g, '');

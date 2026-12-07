@@ -713,3 +713,9 @@ a.contatto[data-naviga-lat], a.contatto[data-naviga-q] { text-decoration: none; 
 /* «Volume e impostazioni»: foglio sempre a tutta altezza, così cambiando scheda non salta */
 dialog.foglio:has(#form-modi) { height: 92vh; height: 92dvh; }
 dialog.foglio:has(#form-modi) #form-modi { min-height: 100%; box-sizing: border-box; }
+/* taratura del sensore */
+.riga-spunta { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-weight: 600; }
+.riga-spunta input { width: 20px; height: 20px; }
+.tar-calcolo { padding: 10px 12px; border-radius: 12px; background: var(--superficie); border: 1px solid var(--confine); margin: 8px 0; }
+.tar-elenco { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.tar-elenco li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--superficie); font-size: 14px; }

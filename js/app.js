@@ -2254,7 +2254,16 @@
         '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
         '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
         '<label class="campo">ID del sensore (se non lo trova)<span class="aiuto">App Shelly → H&amp;T → Impostazioni → Informazioni sul dispositivo → ID dispositivo.</span><input type="text" name="sondaId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. e4b063a1b2c3"></label>' +
-        '<label class="campo">Correzione del sensore<span class="aiuto">Si somma alla temperatura misurata: es. −0,5 se segna mezzo grado in più del termometro a 1,5 m</span><select name="correzione">' + (function () { var o = ''; for (var i = -50; i <= 50; i++) { var v = (i / 10).toFixed(1); o += '<option value="' + v + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i / 10).toFixed(1).replace('.', ',') + '°' + (i ? '' : ' (nessuna)') + '</option>'; } return o; })() + '</select></label>' +
+        '<h4 class="termo-titoletto">📏 Taratura con un termometro</h4>' +
+        '<p class="testo-muto">Tieni vicino al sensore un termometro (e se ce l\'hai un igrometro) affidabile e, quando capita, scrivi cosa segna e a che ora: A&amp;C lo confronta con quello che misurava il sensore in quel momento. Più misure, in giorni e ore diversi, rendono la correzione sempre più affidabile.</p>' +
+        '<div class="due"><label class="campo">Giorno e ora<input type="datetime-local" name="tarQuando"></label>' +
+        '<label class="campo">Termometro °C<input type="text" name="tarT" inputmode="decimal" autocomplete="off" placeholder="es. 20,4"></label></div>' +
+        '<label class="campo">Umidità % (se ce l\'hai)<input type="text" name="tarH" inputmode="numeric" autocomplete="off" placeholder="es. 48"></label>' +
+        '<div class="azioni"><button class="btn secondario" type="button" data-tar-agg>+ Aggiungi la misura</button></div>' +
+        '<div id="tar-elenco"></div>' +
+        '<label class="riga-spunta"><input type="checkbox" name="corrAuto"> Usa la correzione calcolata dalle misure</label>' +
+        '<div class="due"><label class="campo">Correzione temperatura<span class="aiuto">Si somma alla temperatura misurata</span><select name="correzione">' + (function () { var o = ''; for (var i = -50; i <= 50; i++) { var v = (i / 10).toFixed(1); o += '<option value="' + v + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i / 10).toFixed(1).replace('.', ',') + '°' + (i ? '' : ' (nessuna)') + '</option>'; } return o; })() + '</select></label>' +
+        '<label class="campo">Correzione umidità<span class="aiuto">Si somma all\'umidità misurata</span><select name="correzioneH">' + (function () { var o = ''; for (var i = -25; i <= 25; i++) o += '<option value="' + i + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i) + '%' + (i ? '' : ' (nessuna)') + '</option>'; return o; })() + '</select></label></div>' +
         '<label class="campo">Isteresi<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><select name="isteresi">' + [0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1].map(function (x) { return '<option value="' + x + '">± ' + String(x).replace('.', ',') + '°</option>'; }).join('') + '</select></label>' +
         '<p class="testo-muto">Il termostato gira nello script del foglio ogni 5 minuti, anche a telefoni spenti, e accende la caldaia per 15 minuti alla volta: se qualcosa si ferma, si spegne da sola. Tieni il TH400 basso (es. 16°) come sicurezza antigelo. I tasti 1 h / 2 h restano «forza acceso».</p>' +
         '<div class="azioni"><button class="btn secondario" type="button" data-tsalva-avanzate>Salva sensore e regolazioni</button></div>' +
@@ -2286,7 +2295,7 @@
         : modo === 'spento' ? 'A&C non accende la caldaia: decide solo il TH400.' : 'Caldaia bloccata: A&C legge soltanto la temperatura.';
       if (!campi) return;
       f.comfort.value = String(t.comfort); f.ridotta.value = String(t.ridotta);
-      f.correzione.value = (Math.round((+t.correzione || 0) * 10) / 10).toFixed(1);
+      disegnaTarature(t);
       f.isteresi.value = String(t.isteresi);
       if (t.sonda && !f.sonda.querySelector('option[value="' + t.sonda + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(t.sonda) + '">' + esc(t.sonda) + '</option>');
       f.sonda.value = t.sonda || '';
@@ -2295,6 +2304,38 @@
       var gs = new Date().getDay(); giorni = (gs === 0 || gs === 6) && !festiviUguali ? 'festivi' : 'feriali';
       disegnaProg();
     }
+    // 📏 taratura: elenco delle misure di confronto, correzioni calcolate e loro affidabilità
+    function disegnaTarature(t) {
+      f.correzione.value = (Math.round((+t.correzione || 0) * 10) / 10).toFixed(1);
+      f.correzioneH.value = String(Math.round(+t.correzioneH || 0));
+      f.corrAuto.checked = t.correzioneAuto !== false;
+      f.correzione.disabled = f.correzioneH.disabled = f.corrAuto.checked && !!(t.calcolo && t.calcolo.n);
+      var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); f.tarQuando.value = d.toISOString().slice(0, 16);
+      var l = (t.tarature || []).slice().reverse(), c = t.calcolo || {};
+      var num = function (x, dec) { return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(dec).replace('.', ','); };
+      var aff = !c.n ? '' : c.n < 3 ? 'poche misure: aggiungine altre in ore diverse' : c.scartoT <= 0.2 ? 'affidabile' : c.scartoT <= 0.4 ? 'discreta' : 'misure molto diverse tra loro: controllale';
+      $('#tar-elenco', f).innerHTML = (c.n ? '<p class="tar-calcolo"><b>Correzione calcolata: ' + num(c.t, 1) + '°</b> su ' + c.n + (c.n === 1 ? ' misura' : ' misure') +
+          (c.scartoT != null ? ' (scarto ±' + String(c.scartoT).replace('.', ',') + '°)' : '') + (c.h != null ? '<br><b>Umidità: ' + num(c.h, 0) + '%</b> su ' + c.nH + (c.scartoH != null ? ' (±' + String(c.scartoH).replace('.', ',') + '%)' : '') : '') +
+          '<br><span class="testo-muto">' + aff + '</span></p>' : '') +
+        '<ul class="tar-elenco">' + l.map(function (x) {
+          var dq = new Date(x.quando), dT = Math.round((x.rifT - x.senT) * 10) / 10;
+          return '<li><span><b>' + C.dataBreve(C.iso(dq)) + ' ' + oraBreve(x.quando) + '</b><br>🌡 ' + gradi(x.rifT) + ' / sensore ' + gradi(x.senT) + ' → ' + num(dT, 1) + '°' +
+            (x.rifH != null && x.senH != null ? '<br>💧 ' + x.rifH + '% / sensore ' + x.senH + '% → ' + num(x.rifH - x.senH, 0) + '%' : '') + '</span>' +
+            '<button type="button" class="btn icona" data-tar-via="' + x.quando + '" aria-label="Togli la misura">🗑</button></li>';
+        }).join('') + '</ul>';
+      f.querySelectorAll('[data-tar-via]').forEach(function (b) { b.onclick = function () { taratura({ togli: +b.dataset.tarVia }, 'Misura tolta'); }; });
+    }
+    function taratura(req, msg) {
+      return Store.chiama('termo_taratura', req).then(function (r) { T = r.termo; disegnaTarature(r.termo); mostra(r.termo, false); if (msg) toast(msg); })
+        .catch(function (e) { toast(e.message); });
+    }
+    $('[data-tar-agg]', f).onclick = function () {
+      var tt = f.tarT.value.trim().replace(',', '.'), hh = f.tarH.value.trim();
+      if (!tt || !isFinite(+tt)) { toast('Scrivi la temperatura del termometro'); f.tarT.focus(); return; }
+      var q = f.tarQuando.value ? new Date(f.tarQuando.value).getTime() : Date.now();
+      taratura({ quando: q, rifT: tt, rifH: hh }, '📏 Misura aggiunta').then(function () { f.tarT.value = ''; f.tarH.value = ''; });
+    };
+    f.corrAuto.onchange = function () { taratura({ auto: f.corrAuto.checked }, f.corrAuto.checked ? 'Correzione calcolata in uso' : 'Correzione a mano'); };
     function disegnaProg() {
       f.querySelectorAll('[data-tgiorni]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tgiorni === giorni)); });
       var box = $('#tq-prog', f), t = T || { comfort: 20 }, gs = new Date().getDay(), weekend = gs === 0 || gs === 6;
@@ -2351,7 +2392,9 @@
       };
     });
     $('[data-tsalva-avanzate]', f).onclick = function () {
-      manda({ correzione: f.correzione.value, isteresi: f.isteresi.value, sonda: f.sondaId.value.trim() || f.sonda.value }, 'Sensore e regolazioni salvati');
+      var req = { isteresi: f.isteresi.value, sonda: f.sondaId.value.trim() || f.sonda.value, correzioneAuto: f.corrAuto.checked };
+      if (!f.correzione.disabled) { req.correzione = f.correzione.value; req.correzioneH = f.correzioneH.value; }
+      manda(req, 'Sensore e regolazioni salvati');
     };
     f.onsubmit = function (e) {
       e.preventDefault();
