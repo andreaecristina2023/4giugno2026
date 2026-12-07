@@ -48,13 +48,22 @@ public class TermostatoWidget extends AppWidgetProvider {
     static String riassunto(JSONObject t) {
         if (t == null || !t.has("attivo")) return "Tocca per impostare";
         JSONObject u = t.optJSONObject("ultimo"), ob = t.optJSONObject("obiettivo");
-        boolean caldo = u != null && u.optBoolean("acceso");
         if ("estate".equals(t.optString("stagione"))) return "☀️ Estate";
-        if (!t.optBoolean("attivo")) return (caldo ? "🔥 " : "") + "Termostato spento";
-        String s = (caldo ? "🔥 " : "") + "voluti " + (ob != null ? gradi(ob.optDouble("t")) : "--");
-        if (ob != null && ob.optBoolean("manuale")) s += " ✋";
-        if (u != null && !u.optString("errore").isEmpty()) s = "⚠️ " + u.optString("errore");
+        String s = !t.optBoolean("attivo") ? "Termostato spento" : "voluti " + (ob != null ? gradi(ob.optDouble("t")) : "--") + (ob != null && ob.optBoolean("manuale") ? " ✋" : "");
+        // errore dell'ultimo controllo: lo segnalo senza nascondere lo stato della caldaia (riga sopra)
+        if (u != null && !u.optString("errore").isEmpty()) s = "⚠️ " + s;
         return s;
+    }
+
+    /** Riga dello stato della caldaia: accesa (fino a…) / spenta, oppure non aggiornata se l'ultimo controllo è vecchio. */
+    static String statoCaldaia(JSONObject t) {
+        JSONObject u = t == null ? null : t.optJSONObject("ultimo");
+        if (u == null || !u.has("acceso")) return "Caldaia: stato sconosciuto";
+        long quando = u.optLong("quando"), fine = u.optLong("fine");
+        if (quando > 0 && System.currentTimeMillis() - quando > 20 * 60000L) return "Caldaia: non aggiornato";
+        if (!u.optBoolean("acceso") || (fine > 0 && fine < System.currentTimeMillis())) return "○ Caldaia spenta";
+        if (fine > 0) { java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(fine); return String.format(java.util.Locale.ITALY, "🔥 Accesa fino %02d:%02d", k.get(java.util.Calendar.HOUR_OF_DAY), k.get(java.util.Calendar.MINUTE)); }
+        return "🔥 Caldaia accesa";
     }
 
     @Override
@@ -81,7 +90,9 @@ public class TermostatoWidget extends AppWidgetProvider {
         JSONObject t = dati(c), u = t.optJSONObject("ultimo"), sonda = u != null ? u.optJSONObject("sonda") : null;
         v.setTextViewText(R.id.t_temp, "🌡 " + (sonda != null ? gradi(sonda.optDouble("t")) + (sonda.isNull("h") ? "" : "  " + sonda.optInt("h") + "%") : "--°"));
         v.setTextViewText(R.id.t_info, riassunto(t));
-        boolean caldo = u != null && u.optBoolean("acceso");
+        String st = statoCaldaia(t);
+        v.setTextViewText(R.id.t_stato, st);
+        boolean caldo = st.startsWith("🔥");
         v.setInt(R.id.t_centro, "setBackgroundResource", caldo ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
         Intent ri = new Intent(c, RiscaldamentoPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         v.setOnClickPendingIntent(R.id.t_centro, PendingIntent.getActivity(c, 140, ri, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
