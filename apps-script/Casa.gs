@@ -883,9 +883,19 @@ function shConf() {
 function shCloud(percorso, corpo, c) {
   c = c || shConf();
   if (!c.server || !c.auth) throw new Error('Shelly Cloud non collegato (app → ⚙ Modi → 🔥 Da fuori casa)');
-  var r = UrlFetchApp.fetch(c.server + percorso + '?auth_key=' + encodeURIComponent(c.auth),
-    { method: 'post', contentType: 'application/json', payload: JSON.stringify(corpo), muteHttpExceptions: true });
-  var cod = r.getResponseCode(), t = r.getContentText();
+  // Shelly Cloud accetta circa 1 richiesta al secondo per account: distanzio le chiamate (anche tra
+  // esecuzioni diverse: app, widget e giro del termostato) e su «troppe richieste» riprovo da solo
+  var cache = CacheService.getScriptCache(), r, cod, t;
+  for (var prova = 0; prova < 4; prova++) {
+    var ultima = +(cache.get('sh_ultima') || 0), attesa = ultima + 1200 - Date.now();
+    if (attesa > 0) Utilities.sleep(Math.min(attesa, 3000));
+    cache.put('sh_ultima', String(Date.now()), 60);
+    r = UrlFetchApp.fetch(c.server + percorso + '?auth_key=' + encodeURIComponent(c.auth),
+      { method: 'post', contentType: 'application/json', payload: JSON.stringify(corpo), muteHttpExceptions: true });
+    cod = r.getResponseCode(); t = r.getContentText();
+    if (cod !== 429) break;
+    Utilities.sleep(1500 * (prova + 1));
+  }
   if (cod === 401 || cod === 403) throw new Error('Shelly Cloud: chiave non valida o server sbagliato');
   if (cod === 429) throw new Error('Shelly Cloud: troppe richieste, riprova tra qualche secondo');
   if (cod >= 300) throw new Error('Shelly Cloud risponde ' + cod + ': ' + t.slice(0, 160));
@@ -1032,7 +1042,11 @@ function termoRisposta(t) {
   return { ok: true, termo: { attivo: !!t.attivo, stagione: t.stagione, fasceFestivi: t.fasceFestivi, correzione: t.correzione, comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
     obiettivo: termoObiettivo(t), ultimo: t.ultimo || null, giro: ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'termoGiro'; }) } };
 }
-function termoStato(req) { return termoRisposta(req && req.aggiorna ? termoGiro() : null); }
+// aprendo il termostato rileggo dal cloud solo se l'ultimo controllo ha più di un minuto (meno richieste a Shelly)
+function termoStato(req) {
+  var ul = termoConf().ultimo || {}, u = ul.quando || 0;
+  return termoRisposta(req && req.aggiorna && (Date.now() - u > 60000 || ul.errore) ? termoGiro() : null);
+}
 function termoImposta(req) {
   var t = termoConf(), num = function (v, min, max) { v = +v; return isFinite(v) ? Math.max(min, Math.min(max, Math.round(v * 2) / 2)) : null; };
   if (req.comfort !== undefined && num(req.comfort, 5, 28) !== null) t.comfort = num(req.comfort, 5, 28);
