@@ -2213,7 +2213,7 @@
     return o;
   }
   // barra delle 24 ore con le fasce (più calde = più scure) e la riga dell'ora attuale
-  function barraFasce(l, t, oggi) {
+  function barraFasce(l, t, oggi, senzaOre) {
     var min = 5, max = 26;
     function colore(g) { var k = Math.max(0, Math.min(1, (g - 15) / (23 - 15))); return 'hsl(' + Math.round(30 - k * 30) + ',' + Math.round(55 + k * 30) + '%,' + Math.round(62 - k * 22) + '%)'; }
     var h = '<div class="termo-barra" aria-hidden="true">';
@@ -2224,12 +2224,15 @@
     });
     if (oggi) { var n = new Date(); h += '<i style="left:' + ((n.getHours() * 60 + n.getMinutes()) / 14.4) + '%"></i>'; }
     void min; void max;
-    return h + '</div><div class="termo-ore"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>';
+    return h + '</div>' + (senzaOre ? '' : ORE_BARRA);
   }
+  var ORE_BARRA = '<div class="termo-ore"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>';
+  var GIORNI_TERMO = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
   function apriTermostato() {
     if (!Store.configurato()) { toast('Collega prima il foglio di casa (Altro)'); return; }
     foglio.classList.remove('visore');
-    var T = null, prog = { feriali: [], festivi: [] }, giorni = 'feriali', festiviUguali = true;
+    // cronotermostato settimanale: prog[0] = lunedì … prog[6] = domenica; g = giorno che si sta modificando
+    var T = null, prog = [[], [], [], [], [], [], []], g = (new Date().getDay() + 6) % 7;
     foglio.innerHTML = '<form method="dialog" id="form-termo"><div class="maniglia"></div><h3 id="foglio-titolo">🌡 Termostato</h3>' +
       '<div class="termo-quadrante">' +
         '<div class="termo-col"><span class="termo-etichetta">In casa</span><span class="termo-grande" id="tq-casa">--°</span><span class="testo-muto" id="tq-casa-sub"></span></div>' +
@@ -2244,8 +2247,9 @@
         '<button type="button" data-tmodo="spento" style="--c:var(--ardesia)">⏻ Spento</button>' +
         '<button type="button" data-tmodo="estate" style="--c:var(--albana)">☀️ Estate</button></div>' +
       '<p class="testo-muto termo-nota" id="tq-modo-spiega"></p>' +
-      '<h4 class="termo-titoletto">Programma</h4>' +
-      '<div class="tipi due-tasti termo-giorni" role="group" aria-label="Giorni"><button type="button" data-tgiorni="feriali" style="--c:var(--ardesia)">Lun – Ven</button><button type="button" data-tgiorni="festivi" style="--c:var(--ardesia)">Sab – Dom</button></div>' +
+      '<h4 class="termo-titoletto">Programma della settimana</h4>' +
+      '<div class="termo-settimana" id="tq-settimana"></div>' +
+      '<div class="tipi termo-giorni7" role="group" aria-label="Giorno da modificare">' + GIORNI_TERMO.map(function (n, i) { return '<button type="button" data-tg="' + i + '" style="--c:var(--ardesia)">' + n + '</button>'; }).join('') + '</div>' +
       '<div id="tq-prog"></div>' +
       '<div class="due"><label class="campo">Comfort<span class="aiuto">Quando sei in casa</span><select name="comfort">' + opzioniGradi(null, false) + '</select></label>' +
       '<label class="campo">Ridotta<span class="aiuto">Notte e casa vuota</span><select name="ridotta">' + opzioniGradi(null, false) + '</select></label></div>' +
@@ -2299,9 +2303,10 @@
       f.isteresi.value = String(t.isteresi);
       if (t.sonda && !f.sonda.querySelector('option[value="' + t.sonda + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(t.sonda) + '">' + esc(t.sonda) + '</option>');
       f.sonda.value = t.sonda || '';
-      prog.feriali = fasceDaTesto(t.fasce); prog.festivi = fasceDaTesto(t.fasceFestivi);
-      festiviUguali = !String(t.fasceFestivi || '').trim();
-      var gs = new Date().getDay(); giorni = (gs === 0 || gs === 6) && !festiviUguali ? 'festivi' : 'feriali';
+      prog = [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+        if (Array.isArray(t.settimana) && t.settimana.length === 7) return fasceDaTesto(t.settimana[i]);
+        return fasceDaTesto(i >= 5 && String(t.fasceFestivi || '').trim() ? t.fasceFestivi : t.fasce);
+      });
       disegnaProg();
     }
     // 📏 taratura: elenco delle misure di confronto, correzioni calcolate e loro affidabilità
@@ -2337,21 +2342,21 @@
     };
     f.corrAuto.onchange = function () { taratura({ auto: f.corrAuto.checked }, f.corrAuto.checked ? 'Correzione calcolata in uso' : 'Correzione a mano'); };
     function disegnaProg() {
-      f.querySelectorAll('[data-tgiorni]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tgiorni === giorni)); });
-      var box = $('#tq-prog', f), t = T || { comfort: 20 }, gs = new Date().getDay(), weekend = gs === 0 || gs === 6;
-      if (giorni === 'festivi' && festiviUguali) {
-        box.innerHTML = '<p class="testo-muto">Sabato e domenica seguono le stesse fasce dei feriali.</p>' + barraFasce(prog.feriali, t, weekend) +
-          '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tdiversi>Fasce diverse per il weekend</button></div>';
-        $('[data-tdiversi]', box).onclick = function () { festiviUguali = false; prog.festivi = prog.feriali.map(function (x) { return Object.assign({}, x); }); disegnaProg(); };
-        return;
-      }
-      var l = prog[giorni], oggi = giorni === 'festivi' ? weekend : !weekend || festiviUguali;
-      box.innerHTML = barraFasce(l, t, oggi) + '<ul class="termo-fasce">' + l.map(function (x, i) {
+      var t = T || { comfort: 20 }, oggi = (new Date().getDay() + 6) % 7;
+      // panoramica: una barra per giorno, tocca per modificarlo
+      $('#tq-settimana', f).innerHTML = prog.map(function (l, i) {
+        return '<button type="button" class="termo-sett-riga" data-tsg="' + i + '" aria-pressed="' + (i === g) + '"><span>' + GIORNI_TERMO[i] + '</span>' + barraFasce(l, t, i === oggi, true) + '</button>';
+      }).join('') + '<div class="termo-sett-ore"><span></span>' + ORE_BARRA + '</div>';
+      f.querySelectorAll('[data-tsg]').forEach(function (b) { b.onclick = function () { g = +b.dataset.tsg; disegnaProg(); }; });
+      f.querySelectorAll('[data-tg]').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.tg === g)); });
+      var box = $('#tq-prog', f), l = prog[g];
+      box.innerHTML = '<p class="termo-giorno-tit"><b>' + ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'][g] + '</b></p>' +
+        '<ul class="termo-fasce">' + l.map(function (x, i) {
         return '<li data-i="' + i + '"><input type="time" value="' + esc(x.da) + '" data-k="da" aria-label="Dalle"><span>→</span><input type="time" value="' + esc(x.a === '24:00' ? '00:00' : x.a) + '" data-k="a" aria-label="Alle">' +
           '<select data-k="t" aria-label="Temperatura">' + opzioniGradi(x.t, true) + '</select><button type="button" class="btn icona" data-tvia aria-label="Togli la fascia">🗑</button></li>';
       }).join('') + '</ul>' + (l.length ? '' : '<p class="testo-muto">Nessuna fascia: tutto il giorno a temperatura ridotta.</p>') +
-        '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tagg>+ Aggiungi fascia</button>' +
-        (giorni === 'festivi' ? '<button class="btn secondario piccolo" type="button" data-tuguali>Come i feriali</button>' : '') + '</div>';
+        '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tagg>+ Aggiungi fascia</button></div>' +
+        '<p class="testo-muto termo-copia">Copia ' + GIORNI_TERMO[g].toLowerCase() + ' su: <button type="button" class="chip" data-tcopia="0,1,2,3,4">Lun–Ven</button><button type="button" class="chip" data-tcopia="5,6">Sab–Dom</button><button type="button" class="chip" data-tcopia="0,1,2,3,4,5,6">Tutti</button></p>';
       box.querySelectorAll('.termo-fasce li').forEach(function (li) {
         var i = +li.dataset.i;
         li.querySelectorAll('[data-k]').forEach(function (el) {
@@ -2364,9 +2369,14 @@
         var a = ('0' + Math.min(23, +da.slice(0, 2) + 2)).slice(-2) + da.slice(2);
         l.push({ da: da, a: a, t: null }); disegnaProg();
       };
-      var bu = $('[data-tuguali]', box); if (bu) bu.onclick = function () { festiviUguali = true; prog.festivi = []; disegnaProg(); };
+      box.querySelectorAll('[data-tcopia]').forEach(function (b) {
+        b.onclick = function () {
+          b.dataset.tcopia.split(',').forEach(function (k) { if (+k !== g) prog[+k] = l.map(function (x) { return Object.assign({}, x); }); });
+          disegnaProg(); toast('Copiato: ricordati Salva il programma');
+        };
+      });
     }
-    f.querySelectorAll('[data-tgiorni]').forEach(function (b) { b.onclick = function () { giorni = b.dataset.tgiorni; disegnaProg(); }; });
+    f.querySelectorAll('[data-tg]').forEach(function (b) { b.onclick = function () { g = +b.dataset.tg; disegnaProg(); }; });
     function cerca(silenzio) {
       return Store.chiama('termo_sonde').then(function (r) {
         r.sonde.forEach(function (x) { if (!f.sonda.querySelector('option[value="' + x.id + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(x.id) + '">' + esc(x.nome) + ' · ' + gradi(x.t) + '</option>'); });
@@ -2398,7 +2408,8 @@
     };
     f.onsubmit = function (e) {
       e.preventDefault();
-      manda({ comfort: f.comfort.value, ridotta: f.ridotta.value, fasce: fasceInTesto(prog.feriali), fasceFestivi: festiviUguali ? '' : fasceInTesto(prog.festivi) }, '🗓 Programma salvato');
+      var sett = prog.map(fasceInTesto);
+      manda({ comfort: f.comfort.value, ridotta: f.ridotta.value, settimana: sett, fasce: sett[0], fasceFestivi: sett[5] === sett[0] ? '' : sett[5] }, '🗓 Programma salvato');
     };
     if (!foglio.open) foglio.showModal();
   }

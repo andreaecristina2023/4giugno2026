@@ -972,7 +972,9 @@ function termoFasciaDi(fasce, min) {
 // temperatura del programma in un momento: feriali o sabato/domenica (se scritte)
 function termoValore(t, d) {
   var x = Utilities.formatDate(d, 'Europe/Rome', 'u HH:mm').split(/[ :]/), giorno = +x[0], min = (+x[1]) * 60 + (+x[2]);
-  var testo = giorno >= 6 && String(t.fasceFestivi || '').trim() ? t.fasceFestivi : t.fasce;
+  // cronotermostato settimanale: fasce per ogni giorno (settimana[0] = lunedì … [6] = domenica); altrimenti feriali / weekend
+  var testo = Array.isArray(t.settimana) && t.settimana.length === 7 ? t.settimana[giorno - 1] :
+    giorno >= 6 && String(t.fasceFestivi || '').trim() ? t.fasceFestivi : t.fasce;
   var f = termoFasciaDi(termoFasce(testo), min);
   return { t: f ? (f[2] !== null ? f[2] : t.comfort) : t.ridotta, comfort: !!f };
 }
@@ -1116,7 +1118,7 @@ function termoTaratura(req) {
 function termoRisposta(t) {
   t = t || termoConf();
   return { ok: true, termo: { attivo: !!t.attivo, stagione: t.stagione, fasceFestivi: t.fasceFestivi, correzione: t.correzione,
-    correzioneH: t.correzioneH || 0, correzioneAuto: t.correzioneAuto !== false, tarature: t.tarature || [], calcolo: termoCalcolo(t), comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
+    correzioneH: t.correzioneH || 0, settimana: Array.isArray(t.settimana) ? t.settimana : null, correzioneAuto: t.correzioneAuto !== false, tarature: t.tarature || [], calcolo: termoCalcolo(t), comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
     obiettivo: termoObiettivo(t), ultimo: t.ultimo || null, giro: ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'termoGiro'; }) } };
 }
 // aprendo il termostato rileggo dal cloud solo se l'ultimo controllo ha più di un minuto (meno richieste a Shelly)
@@ -1129,6 +1131,17 @@ function termoImposta(req) {
   if (req.comfort !== undefined && num(req.comfort, 5, 28) !== null) t.comfort = num(req.comfort, 5, 28);
   if (req.ridotta !== undefined && num(req.ridotta, 5, 28) !== null) t.ridotta = num(req.ridotta, 5, 28);
   if (req.isteresi !== undefined && isFinite(+req.isteresi)) t.isteresi = Math.max(0.1, Math.min(2, +req.isteresi));
+  if (req.settimana !== undefined) {
+    if (req.settimana === null) delete t.settimana;
+    else {
+      if (!Array.isArray(req.settimana) || req.settimana.length !== 7) throw new Error('Programma settimanale non valido');
+      t.settimana = req.settimana.map(function (x, i) {
+        var righe = String(x || '').split(/[,;\n]+/).filter(function (y) { return y.trim(); });
+        if (righe.length !== termoFasce(x).length) throw new Error('Fasce non valide per ' + ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'][i]);
+        return String(x || '');
+      });
+    }
+  }
   ['fasce', 'fasceFestivi'].forEach(function (k) {
     if (req[k] === undefined) return;
     var righe = String(req[k]).split(/[,;\n]+/).filter(function (x) { return x.trim(); });

@@ -719,3 +719,15 @@ dialog.foglio:has(#form-modi) #form-modi { min-height: 100%; box-sizing: border-
 .tar-calcolo { padding: 10px 12px; border-radius: 12px; background: var(--superficie); border: 1px solid var(--confine); margin: 8px 0; }
 .tar-elenco { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
 .tar-elenco li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--superficie); font-size: 14px; }
+/* cronotermostato settimanale */
+.termo-settimana { display: grid; gap: 4px; margin-bottom: 10px; }
+.termo-sett-riga { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; border-radius: 8px; color: inherit; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+.termo-sett-riga[aria-pressed="true"] { background: var(--superficie); outline: 2px solid var(--sangiovese); }
+.termo-sett-riga .termo-barra { height: 20px; }
+.termo-sett-riga .termo-barra span { font-size: 10px; }
+.termo-sett-ore { display: grid; grid-template-columns: 34px 1fr; gap: 6px; padding: 0 4px; }
+.termo-sett-ore .termo-ore { margin: 0; }
+.tipi.termo-giorni7 { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 8px; }
+.tipi.termo-giorni7 button { padding: 8px 0; font-size: 13px; }
+.termo-giorno-tit { margin: 4px 0 8px; }
+.termo-copia { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
