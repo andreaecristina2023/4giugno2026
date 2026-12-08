@@ -731,3 +731,6 @@ dialog.foglio:has(#form-modi) #form-modi { min-height: 100%; box-sizing: border-
 .tipi.termo-giorni7 button { padding: 8px 0; font-size: 13px; }
 .termo-giorno-tit { margin: 4px 0 8px; }
 .termo-copia { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tar-griglia { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 6px 8px; align-items: center; margin: 4px 0 6px; }
+.tar-griglia b { font-size: 13px; }
+.tar-griglia input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--confine); background: var(--superficie); color: inherit; }

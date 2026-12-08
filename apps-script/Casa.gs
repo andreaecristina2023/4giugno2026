@@ -1099,14 +1099,20 @@ function termoTaratura(req) {
     if (!t.tarature.length) t.correzioneAuto = true; // prima misura: da qui in avanti la correzione la calcolo io
     var quando = +req.quando || Date.now();
     if (quando > Date.now() + 5 * 60000) throw new Error('L\'ora è nel futuro');
-    var sen = sensoreVicino(quando);
+    // valori letti a mano sullo schermo del sensore nello stesso momento: sono i più affidabili
+    var nn = function (v) { return v === undefined || v === null || v === '' ? null : +String(v).replace(',', '.'); };
+    var manT = nn(req.senT), manH = nn(req.senH);
+    if (manT != null && (!isFinite(manT) || manT < 0 || manT > 40)) throw new Error('Temperatura del sensore non valida');
+    if (manH != null && (!isFinite(manH) || manH < 0 || manH > 100)) throw new Error('Umidità del sensore non valida');
+    var sen = manT != null ? { quando: quando, t: manT, h: manH, mano: true } : sensoreVicino(quando);
+    if (sen && !sen.mano && manH != null) sen.h = manH;
     // adesso e nessuna lettura in archivio: leggo il sensore al volo
     if (!sen && Math.abs(Date.now() - quando) < 10 * 60000 && t.sonda) {
       var l = termoLetturaSonda(shLeggiTutti([t.sonda], shConf())[t.sonda]);
       if (l) { sen = { quando: Date.now(), t: l.misurata, h: l.h }; try { sensoreRegistra(l); } catch (e) { } }
     }
     if (!sen) throw new Error('Nessuna lettura del sensore vicino a quell\'ora (lo storico parte da quando il termostato gira, ogni ~10 minuti)');
-    t.tarature.push({ quando: quando, rifT: Math.round(rifT * 10) / 10, rifH: rifH == null ? null : Math.round(rifH), senT: sen.t, senH: sen.h, senQuando: sen.quando });
+    t.tarature.push({ quando: quando, rifT: Math.round(rifT * 10) / 10, rifH: rifH == null ? null : Math.round(rifH), senT: Math.round(sen.t * 10) / 10, senH: sen.h == null ? null : Math.round(sen.h), senQuando: sen.quando, mano: !!sen.mano });
     t.tarature.sort(function (a, b) { return a.quando - b.quando; });
     if (t.tarature.length > 40) t.tarature = t.tarature.slice(-40);
   }
