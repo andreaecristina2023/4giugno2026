@@ -2258,13 +2258,13 @@
         '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
         '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
         '<label class="campo">ID del sensore (se non lo trova)<span class="aiuto">App Shelly → H&amp;T → Impostazioni → Informazioni sul dispositivo → ID dispositivo.</span><input type="text" name="sondaId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. e4b063a1b2c3"></label>' +
-        '<h4 class="termo-titoletto">📏 Taratura con un termometro</h4>' +
+        '<h4 class="termo-titoletto">📏 Taratura con il termostato</h4>' +
         '<p class="testo-muto">Tieni vicino al sensore un termometro (e se ce l\'hai un igrometro) affidabile e, quando capita, scrivi cosa segna e a che ora: A&amp;C lo confronta con quello che misurava il sensore in quel momento. Più misure, in giorni e ore diversi, rendono la correzione sempre più affidabile.</p>' +
         '<div class="due"><label class="campo">Giorno e ora<input type="datetime-local" name="tarQuando"></label>' +
         '<span></span></div>' +
-        '<div class="tar-griglia"><span></span><b>Termometro</b><b>Schermo H&amp;T</b>' +
+        '<div class="tar-griglia"><span></span><b>Termostato</b><b>Schermo H&amp;T</b>' +
         '<span>°C</span><input type="text" name="tarT" inputmode="decimal" autocomplete="off" placeholder="es. 20,4" aria-label="Temperatura del termometro"><input type="text" name="tarST" inputmode="decimal" autocomplete="off" placeholder="es. 20,9" aria-label="Temperatura sullo schermo del sensore"></div>' +
-        '<p class="testo-muto">Scrivi quello che segnano il termometro e lo schermo dell\'H&amp;T nello stesso momento. L\'umidità del sensore la registro da solo. Se lasci vuoto lo schermo, uso l\'ultima lettura arrivata al cloud (può essere un po\' vecchia).</p>' +
+        '<p class="testo-muto">Scrivi quello che segnano il termostato (o un termometro affidabile) e lo schermo dell\'H&amp;T nello stesso momento. L\'umidità del sensore la registro da solo. Se lasci vuoto lo schermo, uso l\'ultima lettura arrivata al cloud (può essere un po\' vecchia).</p>' +
         '<div class="azioni"><button class="btn secondario" type="button" data-tar-agg>+ Aggiungi la misura</button></div>' +
         '<div id="tar-elenco"></div>' +
         '<label class="riga-spunta"><input type="checkbox" name="corrAuto"> Usa il modello calcolato dalle misure (temperatura + umidità del sensore)</label>' +
