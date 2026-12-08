@@ -1017,7 +1017,8 @@ function termoGiro() {
     r = { quando: Date.now(), acceso: acceso, fine: acceso && rel.timer_started_at && rel.timer_duration ? Math.round((rel.timer_started_at + rel.timer_duration) * 1000) : 0 };
     var letto = t.sonda ? termoLetturaSonda(m[t.sonda]) : null;
     if (letto) {
-      letto.t = Math.round((letto.misurata + (+t.correzione || 0)) * 10) / 10;
+      // temperatura «vera» stimata con il modello di taratura (temperatura + umidità del sensore), altrimenti correzione fissa
+      letto.t = Math.round((t.correzioneAuto !== false && t.modello ? termoStima(t.modello, letto.misurata, letto.h) : letto.misurata + (+t.correzione || 0)) * 10) / 10;
       if (letto.h != null) { letto.hMisurata = letto.h; letto.h = Math.max(0, Math.min(100, Math.round(letto.h + (+t.correzioneH || 0)))); }
       r.sonda = letto; t.sondaVista = Date.now();
       if (!t.logUltimo || Date.now() - t.logUltimo > 9 * 60000) { try { sensoreRegistra(letto); t.logUltimo = Date.now(); } catch (e) { } }
@@ -1072,19 +1073,56 @@ function sensoreVicino(quando) {
 }
 function mediana(l) { if (!l.length) return null; var a = l.slice().sort(function (x, y) { return x - y; }), m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
 // correzioni calcolate dalle ultime 20 misure di confronto: mediana delle differenze (resiste alle misure sbagliate) e scarto
+// Modello di taratura: stima la temperatura «vera» (termometro di riferimento) dalla temperatura e dall'umidità
+// del sensore:  T = a + b·(Ts − Ts̄) + c·(Hs − Hs̄)   (minimi quadrati con un po' di prudenza: b tende a 1, c a 0
+// finché le misure sono poche). Si usa il modello più semplice che spiega davvero le misure:
+// «offset» (solo una differenza fissa), «lineare» (anche la pendenza in temperatura), «completo» (anche l'umidità).
+function termoModello(l) {
+  var n = l.length; if (!n) return null;
+  var my = 0, mx = 0; l.forEach(function (x) { my += x.rifT; mx += x.senT; }); my /= n; mx /= n;
+  var conH = l.filter(function (x) { return x.senH != null; }), mh = 0;
+  conH.forEach(function (x) { mh += x.senH; }); mh = conH.length ? mh / conH.length : 0;
+  var rms = function (m) { if (n < 2) return null; var s2 = 0; l.forEach(function (x) { var r = x.rifT - termoStima(m, x.senT, x.senH); s2 += r * r; }); return Math.sqrt(s2 / Math.max(1, n - m.parametri)); };
+  var off = mediana(l.map(function (x) { return x.rifT - x.senT; }));
+  var cand = [{ tipo: 'offset', a: mx + off, b: 1, c: 0, mx: mx, mh: mh, parametri: 1 }];
+  var L = 2; // prudenza (°C² e %²)
+  if (n >= 3) {
+    var sxx = 0, sxy = 0; l.forEach(function (x) { sxx += (x.senT - mx) * (x.senT - mx); sxy += (x.senT - mx) * (x.rifT - my); });
+    var bL = Math.max(0.6, Math.min(1.4, (sxy + L) / (sxx + L)));
+    cand.push({ tipo: 'lineare', a: my, b: bL, c: 0, mx: mx, mh: mh, parametri: 2 });
+  }
+  if (conH.length >= 5 && conH.length === n) {
+    var Sxx = 0, Sxh = 0, Shh = 0, Sxy = 0, Shy = 0;
+    l.forEach(function (x) { var dx = x.senT - mx, dh = x.senH - mh, dy = x.rifT - my; Sxx += dx * dx; Sxh += dx * dh; Shh += dh * dh; Sxy += dx * dy; Shy += dh * dy; });
+    var A = Sxx + L, B = Sxh, D = Shh + L, det = A * D - B * B;
+    if (Math.abs(det) > 1e-9) {
+      var bb = ((Sxy + L) * D - B * Shy) / det, cc = (A * Shy - B * (Sxy + L)) / det;
+      cand.push({ tipo: 'completo', a: my, b: Math.max(0.6, Math.min(1.4, bb)), c: Math.max(-0.15, Math.min(0.15, cc)), mx: mx, mh: mh, parametri: 3 });
+    }
+  }
+  // scelgo il più semplice, passando a quello più ricco solo se riduce l'errore di almeno il 15%
+  cand.forEach(function (m) { m.errore = rms(m); });
+  var scelto = cand[0];
+  for (var i = 1; i < cand.length; i++) if (cand[i].errore != null && (scelto.errore == null || cand[i].errore < scelto.errore * 0.85)) scelto = cand[i];
+  var r = { tipo: scelto.tipo }; ['a', 'b', 'c', 'mx', 'mh', 'errore'].forEach(function (k) { r[k] = scelto[k] == null ? null : Math.round(scelto[k] * 1000) / 1000; });
+  r.n = n; return r;
+}
+function termoStima(m, ts, hs) {
+  if (!m) return ts;
+  return m.a + m.b * (ts - m.mx) + (m.c && hs != null ? m.c * (hs - m.mh) : 0);
+}
 function termoCalcolo(t) {
-  var l = (t.tarature || []).slice(-20), dT = l.map(function (x) { return x.rifT - x.senT; });
-  var dH = l.filter(function (x) { return x.rifH != null && x.senH != null; }).map(function (x) { return x.rifH - x.senH; });
-  var mT = mediana(dT), mH = mediana(dH);
-  var sc = function (d, m) { return d.length > 1 ? Math.sqrt(d.reduce(function (s, x) { return s + (x - m) * (x - m); }, 0) / (d.length - 1)) : null; };
-  return { n: dT.length, nH: dH.length, t: mT == null ? null : Math.round(mT * 10) / 10, h: mH == null ? null : Math.round(mH),
-    scartoT: mT == null ? null : (function (x) { return x == null ? null : Math.round(x * 100) / 100; })(sc(dT, mT)),
-    scartoH: mH == null ? null : (function (x) { return x == null ? null : Math.round(x * 10) / 10; })(sc(dH, mH)) };
+  var l = (t.tarature || []).slice(-30), dT = l.map(function (x) { return x.rifT - x.senT; });
+  var mT = mediana(dT), m = termoModello(l);
+  var sd = dT.length > 1 ? Math.sqrt(dT.reduce(function (s, x) { return s + (x - mT) * (x - mT); }, 0) / (dT.length - 1)) : null;
+  return { n: dT.length, t: mT == null ? null : Math.round(mT * 10) / 10, scartoT: sd == null ? null : Math.round(sd * 100) / 100, modello: m,
+    stime: l.map(function (x) { return { quando: x.quando, stima: Math.round(termoStima(m, x.senT, x.senH) * 10) / 10 }; }) };
 }
 // la taratura calcola solo la temperatura; la correzione dell'umidità resta quella impostata a mano
 function termoApplicaCalcolo(t) {
-  if (t.correzioneAuto === false) return;
+  if (t.correzioneAuto === false) { delete t.modello; return; }
   var c = termoCalcolo(t);
+  t.modello = c.modello || null;
   if (c.t != null) t.correzione = Math.max(-5, Math.min(5, c.t));
 }
 // { quando: ms, rifT, rifH? } aggiunge una misura di confronto; { togli: quando } la toglie; { auto: bool } usa o no il calcolo

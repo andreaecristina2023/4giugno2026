@@ -2267,7 +2267,7 @@
         '<p class="testo-muto">Scrivi quello che segnano il termometro e lo schermo dell\'H&amp;T nello stesso momento. L\'umidità del sensore la registro da solo. Se lasci vuoto lo schermo, uso l\'ultima lettura arrivata al cloud (può essere un po\' vecchia).</p>' +
         '<div class="azioni"><button class="btn secondario" type="button" data-tar-agg>+ Aggiungi la misura</button></div>' +
         '<div id="tar-elenco"></div>' +
-        '<label class="riga-spunta"><input type="checkbox" name="corrAuto"> Usa la correzione della temperatura calcolata dalle misure</label>' +
+        '<label class="riga-spunta"><input type="checkbox" name="corrAuto"> Usa il modello calcolato dalle misure (temperatura + umidità del sensore)</label>' +
         '<div class="due"><label class="campo">Correzione temperatura<span class="aiuto">Si somma alla temperatura misurata</span><select name="correzione">' + (function () { var o = ''; for (var i = -50; i <= 50; i++) { var v = (i / 10).toFixed(1); o += '<option value="' + v + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i / 10).toFixed(1).replace('.', ',') + '°' + (i ? '' : ' (nessuna)') + '</option>'; } return o; })() + '</select></label>' +
         '<label class="campo">Correzione umidità<span class="aiuto">Facoltativa, a mano: si somma all\'umidità del sensore</span><select name="correzioneH">' + (function () { var o = ''; for (var i = -25; i <= 25; i++) o += '<option value="' + i + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i) + '%' + (i ? '' : ' (nessuna)') + '</option>'; return o; })() + '</select></label></div>' +
         '<label class="campo">Isteresi<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><select name="isteresi">' + [0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1].map(function (x) { return '<option value="' + x + '">± ' + String(x).replace('.', ',') + '°</option>'; }).join('') + '</select></label>' +
@@ -2320,14 +2320,26 @@
       var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); f.tarQuando.value = d.toISOString().slice(0, 16);
       var l = (t.tarature || []).slice().reverse(), c = t.calcolo || {};
       var num = function (x, dec) { return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(dec).replace('.', ','); };
-      var aff = !c.n ? '' : c.n < 3 ? 'poche misure: aggiungine altre in ore diverse' : c.scartoT <= 0.2 ? 'affidabile' : c.scartoT <= 0.4 ? 'discreta' : 'misure molto diverse tra loro: controllale';
-      $('#tar-elenco', f).innerHTML = (c.n ? '<p class="tar-calcolo"><b>Correzione calcolata: ' + num(c.t, 1) + '°</b> su ' + c.n + (c.n === 1 ? ' misura' : ' misure') +
-          (c.scartoT != null ? ' (scarto ±' + String(c.scartoT).replace('.', ',') + '°)' : '') +
-          '<br><span class="testo-muto">' + aff + '</span></p>' : '') +
+      // modello: T stimata = a + b·(sensore − media) + c·(umidità − media)
+      var m = c.modello, stime = {};
+      (c.stime || []).forEach(function (x) { stime[x.quando] = x.stima; });
+      var dec = function (x, d) { return String((+x).toFixed(d)).replace('.', ','); };
+      var err = m && m.errore != null ? m.errore : null;
+      var aff = !c.n ? '' : c.n < 3 ? 'poche misure: aggiungine altre, in ore e giorni diversi (anche con riscaldamento acceso e spento)' :
+        err == null ? '' : err <= 0.15 ? 'affidabile' : err <= 0.3 ? 'discreta: con altre misure migliora' : 'misure poco coerenti: controllale';
+      var formula = !m ? '' : m.tipo === 'offset' ? 'T = sensore ' + num(Math.round((m.a - m.mx) * 10) / 10, 1) + '°' :
+        'T = ' + dec(m.a, 1) + '° ' + (m.b >= 0 ? '+ ' : '− ') + dec(Math.abs(m.b), 2) + ' × (sensore − ' + dec(m.mx, 1) + '°)' +
+        (m.tipo === 'completo' ? ' ' + (m.c >= 0 ? '+ ' : '− ') + dec(Math.abs(m.c), 3) + ' × (umidità − ' + dec(m.mh, 0) + '%)' : '');
+      var nomeTipo = !m ? '' : { offset: 'differenza fissa', lineare: 'in base alla temperatura', completo: 'in base a temperatura e umidità' }[m.tipo];
+      var so = T && T.ultimo && T.ultimo.sonda;
+      $('#tar-elenco', f).innerHTML = (c.n ? '<div class="tar-calcolo"><b>Modello: ' + nomeTipo + '</b><br><code>' + formula + '</code>' +
+          '<br>' + c.n + (c.n === 1 ? ' misura' : ' misure') + (err != null ? ' · errore medio ±' + dec(err, 2) + '°' : '') +
+          '<br><span class="testo-muto">' + aff + '</span>' +
+          (so && so.misurata != null ? '<br>Adesso: sensore ' + gradi(so.misurata) + (so.hMisurata != null ? ' · ' + so.hMisurata + '%' : '') + ' → <b>stimata ' + gradi(so.t) + '</b>' : '') + '</div>' : '') +
         '<ul class="tar-elenco">' + l.map(function (x) {
           var dq = new Date(x.quando), dT = Math.round((x.rifT - x.senT) * 10) / 10;
           return '<li><span><b>' + C.dataBreve(C.iso(dq)) + ' ' + oraBreve(x.quando) + '</b><br>🌡 ' + gradi(x.rifT) + ' / sensore ' + gradi(x.senT) + (x.mano ? ' (letto a mano)' : x.senQuando ? ' (cloud delle ' + oraBreve(x.senQuando) + ')' : '') + ' → ' + num(dT, 1) + '°' +
-            (x.senH != null ? '<br>💧 umidità sensore ' + x.senH + '%' : '') + '</span>' +
+            (x.senH != null ? '<br>💧 umidità sensore ' + x.senH + '%' : '') + (stime[x.quando] != null ? '<br>stima del modello ' + gradi(stime[x.quando]) + ' (' + num(Math.round((stime[x.quando] - x.rifT) * 10) / 10, 1) + '°)' : '') + '</span>' +
             '<button type="button" class="btn icona" data-tar-via="' + x.quando + '" aria-label="Togli la misura">🗑</button></li>';
         }).join('') + '</ul>';
       f.querySelectorAll('[data-tar-via]').forEach(function (b) { b.onclick = function () { taratura({ togli: +b.dataset.tarVia }, 'Misura tolta'); }; });
