@@ -2261,8 +2261,11 @@
         '<h4 class="termo-titoletto">📏 Taratura con un termometro</h4>' +
         '<p class="testo-muto">Tieni vicino al sensore un termometro (e se ce l\'hai un igrometro) affidabile e, quando capita, scrivi cosa segna e a che ora: A&amp;C lo confronta con quello che misurava il sensore in quel momento. Più misure, in giorni e ore diversi, rendono la correzione sempre più affidabile.</p>' +
         '<div class="due"><label class="campo">Giorno e ora<input type="datetime-local" name="tarQuando"></label>' +
-        '<label class="campo">Termometro °C<input type="text" name="tarT" inputmode="decimal" autocomplete="off" placeholder="es. 20,4"></label></div>' +
-        '<label class="campo">Umidità % (se ce l\'hai)<input type="text" name="tarH" inputmode="numeric" autocomplete="off" placeholder="es. 48"></label>' +
+        '<span></span></div>' +
+        '<div class="tar-griglia"><span></span><b>Termometro</b><b>Sensore H&amp;T</b>' +
+        '<span>°C</span><input type="text" name="tarT" inputmode="decimal" autocomplete="off" placeholder="es. 20,4" aria-label="Temperatura del termometro"><input type="text" name="tarST" inputmode="decimal" autocomplete="off" placeholder="schermo" aria-label="Temperatura sullo schermo del sensore">' +
+        '<span>%</span><input type="text" name="tarH" inputmode="numeric" autocomplete="off" placeholder="se c\'è" aria-label="Umidità del termometro"><input type="text" name="tarSH" inputmode="numeric" autocomplete="off" placeholder="schermo" aria-label="Umidità sullo schermo del sensore"></div>' +
+        '<p class="testo-muto">Scrivi anche quello che segna lo schermo del sensore nello stesso momento: è il confronto più preciso. Se lo lasci vuoto, A&amp;C usa la lettura arrivata al cloud più vicina a quell\'ora (che può essere un po\' vecchia, perché il sensore la manda solo ogni tanto).</p>' +
         '<div class="azioni"><button class="btn secondario" type="button" data-tar-agg>+ Aggiungi la misura</button></div>' +
         '<div id="tar-elenco"></div>' +
         '<label class="riga-spunta"><input type="checkbox" name="corrAuto"> Usa la correzione calcolata dalle misure</label>' +
@@ -2324,7 +2327,7 @@
           '<br><span class="testo-muto">' + aff + '</span></p>' : '') +
         '<ul class="tar-elenco">' + l.map(function (x) {
           var dq = new Date(x.quando), dT = Math.round((x.rifT - x.senT) * 10) / 10;
-          return '<li><span><b>' + C.dataBreve(C.iso(dq)) + ' ' + oraBreve(x.quando) + '</b><br>🌡 ' + gradi(x.rifT) + ' / sensore ' + gradi(x.senT) + ' → ' + num(dT, 1) + '°' +
+          return '<li><span><b>' + C.dataBreve(C.iso(dq)) + ' ' + oraBreve(x.quando) + '</b><br>🌡 ' + gradi(x.rifT) + ' / sensore ' + gradi(x.senT) + (x.mano ? ' (letto a mano)' : x.senQuando ? ' (cloud delle ' + oraBreve(x.senQuando) + ')' : '') + ' → ' + num(dT, 1) + '°' +
             (x.rifH != null && x.senH != null ? '<br>💧 ' + x.rifH + '% / sensore ' + x.senH + '% → ' + num(x.rifH - x.senH, 0) + '%' : '') + '</span>' +
             '<button type="button" class="btn icona" data-tar-via="' + x.quando + '" aria-label="Togli la misura">🗑</button></li>';
         }).join('') + '</ul>';
@@ -2335,10 +2338,10 @@
         .catch(function (e) { toast(e.message); });
     }
     $('[data-tar-agg]', f).onclick = function () {
-      var tt = f.tarT.value.trim().replace(',', '.'), hh = f.tarH.value.trim();
+      var tt = f.tarT.value.trim().replace(',', '.'), hh = f.tarH.value.trim(), st = f.tarST.value.trim(), sh = f.tarSH.value.trim();
       if (!tt || !isFinite(+tt)) { toast('Scrivi la temperatura del termometro'); f.tarT.focus(); return; }
       var q = f.tarQuando.value ? new Date(f.tarQuando.value).getTime() : Date.now();
-      taratura({ quando: q, rifT: tt, rifH: hh }, '📏 Misura aggiunta').then(function () { f.tarT.value = ''; f.tarH.value = ''; });
+      taratura({ quando: q, rifT: tt, rifH: hh, senT: st, senH: sh }, '📏 Misura aggiunta').then(function () { f.tarT.value = ''; f.tarH.value = ''; f.tarST.value = ''; f.tarSH.value = ''; });
     };
     f.corrAuto.onchange = function () { taratura({ auto: f.corrAuto.checked }, f.corrAuto.checked ? 'Correzione calcolata in uso' : 'Correzione a mano'); };
     function disegnaProg() {
