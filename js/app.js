@@ -2262,15 +2262,14 @@
         '<p class="testo-muto">Tieni vicino al sensore un termometro (e se ce l\'hai un igrometro) affidabile e, quando capita, scrivi cosa segna e a che ora: A&amp;C lo confronta con quello che misurava il sensore in quel momento. Più misure, in giorni e ore diversi, rendono la correzione sempre più affidabile.</p>' +
         '<div class="due"><label class="campo">Giorno e ora<input type="datetime-local" name="tarQuando"></label>' +
         '<span></span></div>' +
-        '<div class="tar-griglia"><span></span><b>Termometro</b><b>Sensore H&amp;T</b>' +
-        '<span>°C</span><input type="text" name="tarT" inputmode="decimal" autocomplete="off" placeholder="es. 20,4" aria-label="Temperatura del termometro"><input type="text" name="tarST" inputmode="decimal" autocomplete="off" placeholder="schermo" aria-label="Temperatura sullo schermo del sensore">' +
-        '<span>%</span><input type="text" name="tarH" inputmode="numeric" autocomplete="off" placeholder="se c\'è" aria-label="Umidità del termometro"><input type="text" name="tarSH" inputmode="numeric" autocomplete="off" placeholder="schermo" aria-label="Umidità sullo schermo del sensore"></div>' +
-        '<p class="testo-muto">Scrivi anche quello che segna lo schermo del sensore nello stesso momento: è il confronto più preciso. Se lo lasci vuoto, A&amp;C usa la lettura arrivata al cloud più vicina a quell\'ora (che può essere un po\' vecchia, perché il sensore la manda solo ogni tanto).</p>' +
+        '<div class="tar-griglia"><span></span><b>Termometro</b><b>Schermo H&amp;T</b>' +
+        '<span>°C</span><input type="text" name="tarT" inputmode="decimal" autocomplete="off" placeholder="es. 20,4" aria-label="Temperatura del termometro"><input type="text" name="tarST" inputmode="decimal" autocomplete="off" placeholder="es. 20,9" aria-label="Temperatura sullo schermo del sensore"></div>' +
+        '<p class="testo-muto">Scrivi quello che segnano il termometro e lo schermo dell\'H&amp;T nello stesso momento. L\'umidità del sensore la registro da solo. Se lasci vuoto lo schermo, uso l\'ultima lettura arrivata al cloud (può essere un po\' vecchia).</p>' +
         '<div class="azioni"><button class="btn secondario" type="button" data-tar-agg>+ Aggiungi la misura</button></div>' +
         '<div id="tar-elenco"></div>' +
-        '<label class="riga-spunta"><input type="checkbox" name="corrAuto"> Usa la correzione calcolata dalle misure</label>' +
+        '<label class="riga-spunta"><input type="checkbox" name="corrAuto"> Usa la correzione della temperatura calcolata dalle misure</label>' +
         '<div class="due"><label class="campo">Correzione temperatura<span class="aiuto">Si somma alla temperatura misurata</span><select name="correzione">' + (function () { var o = ''; for (var i = -50; i <= 50; i++) { var v = (i / 10).toFixed(1); o += '<option value="' + v + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i / 10).toFixed(1).replace('.', ',') + '°' + (i ? '' : ' (nessuna)') + '</option>'; } return o; })() + '</select></label>' +
-        '<label class="campo">Correzione umidità<span class="aiuto">Si somma all\'umidità misurata</span><select name="correzioneH">' + (function () { var o = ''; for (var i = -25; i <= 25; i++) o += '<option value="' + i + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i) + '%' + (i ? '' : ' (nessuna)') + '</option>'; return o; })() + '</select></label></div>' +
+        '<label class="campo">Correzione umidità<span class="aiuto">Facoltativa, a mano: si somma all\'umidità del sensore</span><select name="correzioneH">' + (function () { var o = ''; for (var i = -25; i <= 25; i++) o += '<option value="' + i + '">' + (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i) + '%' + (i ? '' : ' (nessuna)') + '</option>'; return o; })() + '</select></label></div>' +
         '<label class="campo">Isteresi<span class="aiuto">Accende sotto «voluti − isteresi», spegne sopra «voluti + isteresi»</span><select name="isteresi">' + [0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1].map(function (x) { return '<option value="' + x + '">± ' + String(x).replace('.', ',') + '°</option>'; }).join('') + '</select></label>' +
         '<p class="testo-muto">Il termostato gira nello script del foglio ogni 5 minuti, anche a telefoni spenti, e accende la caldaia per 15 minuti alla volta: se qualcosa si ferma, si spegne da sola. Tieni il TH400 basso (es. 16°) come sicurezza antigelo. I tasti 1 h / 2 h restano «forza acceso».</p>' +
         '<div class="azioni"><button class="btn secondario" type="button" data-tsalva-avanzate>Salva sensore e regolazioni</button></div>' +
@@ -2317,18 +2316,18 @@
       f.correzione.value = (Math.round((+t.correzione || 0) * 10) / 10).toFixed(1);
       f.correzioneH.value = String(Math.round(+t.correzioneH || 0));
       f.corrAuto.checked = t.correzioneAuto !== false;
-      f.correzione.disabled = f.correzioneH.disabled = f.corrAuto.checked && !!(t.calcolo && t.calcolo.n);
+      f.correzione.disabled = f.corrAuto.checked && !!(t.calcolo && t.calcolo.n);
       var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); f.tarQuando.value = d.toISOString().slice(0, 16);
       var l = (t.tarature || []).slice().reverse(), c = t.calcolo || {};
       var num = function (x, dec) { return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(dec).replace('.', ','); };
       var aff = !c.n ? '' : c.n < 3 ? 'poche misure: aggiungine altre in ore diverse' : c.scartoT <= 0.2 ? 'affidabile' : c.scartoT <= 0.4 ? 'discreta' : 'misure molto diverse tra loro: controllale';
       $('#tar-elenco', f).innerHTML = (c.n ? '<p class="tar-calcolo"><b>Correzione calcolata: ' + num(c.t, 1) + '°</b> su ' + c.n + (c.n === 1 ? ' misura' : ' misure') +
-          (c.scartoT != null ? ' (scarto ±' + String(c.scartoT).replace('.', ',') + '°)' : '') + (c.h != null ? '<br><b>Umidità: ' + num(c.h, 0) + '%</b> su ' + c.nH + (c.scartoH != null ? ' (±' + String(c.scartoH).replace('.', ',') + '%)' : '') : '') +
+          (c.scartoT != null ? ' (scarto ±' + String(c.scartoT).replace('.', ',') + '°)' : '') +
           '<br><span class="testo-muto">' + aff + '</span></p>' : '') +
         '<ul class="tar-elenco">' + l.map(function (x) {
           var dq = new Date(x.quando), dT = Math.round((x.rifT - x.senT) * 10) / 10;
           return '<li><span><b>' + C.dataBreve(C.iso(dq)) + ' ' + oraBreve(x.quando) + '</b><br>🌡 ' + gradi(x.rifT) + ' / sensore ' + gradi(x.senT) + (x.mano ? ' (letto a mano)' : x.senQuando ? ' (cloud delle ' + oraBreve(x.senQuando) + ')' : '') + ' → ' + num(dT, 1) + '°' +
-            (x.rifH != null && x.senH != null ? '<br>💧 ' + x.rifH + '% / sensore ' + x.senH + '% → ' + num(x.rifH - x.senH, 0) + '%' : '') + '</span>' +
+            (x.senH != null ? '<br>💧 umidità sensore ' + x.senH + '%' : '') + '</span>' +
             '<button type="button" class="btn icona" data-tar-via="' + x.quando + '" aria-label="Togli la misura">🗑</button></li>';
         }).join('') + '</ul>';
       f.querySelectorAll('[data-tar-via]').forEach(function (b) { b.onclick = function () { taratura({ togli: +b.dataset.tarVia }, 'Misura tolta'); }; });
@@ -2338,10 +2337,17 @@
         .catch(function (e) { toast(e.message); });
     }
     $('[data-tar-agg]', f).onclick = function () {
-      var tt = f.tarT.value.trim().replace(',', '.'), hh = f.tarH.value.trim(), st = f.tarST.value.trim(), sh = f.tarSH.value.trim();
+      var tt = f.tarT.value.trim().replace(',', '.'), st = f.tarST.value.trim().replace(',', '.');
       if (!tt || !isFinite(+tt)) { toast('Scrivi la temperatura del termometro'); f.tarT.focus(); return; }
       var q = f.tarQuando.value ? new Date(f.tarQuando.value).getTime() : Date.now();
-      taratura({ quando: q, rifT: tt, rifH: hh, senT: st, senH: sh }, '📏 Misura aggiunta').then(function () { f.tarT.value = ''; f.tarH.value = ''; f.tarST.value = ''; f.tarSH.value = ''; });
+      Store.chiama('termo_taratura', { quando: q, rifT: tt, senT: st }).then(function (r) {
+        T = r.termo; disegnaTarature(r.termo); mostra(r.termo, false);
+        var ult = (r.termo.tarature || []).filter(function (x) { return x.quando === q; })[0];
+        // script del foglio vecchio: ignora il valore dello schermo e usa il cloud
+        if (st && ult && !ult.mano) toast('Lo script del foglio è vecchio e ha usato il cloud: Altro → ⟳ Aggiorna lo script, poi rifai la misura');
+        else toast('📏 Misura aggiunta');
+        f.tarT.value = ''; f.tarST.value = '';
+      }).catch(function (e) { toast(e.message); });
     };
     f.corrAuto.onchange = function () { taratura({ auto: f.corrAuto.checked }, f.corrAuto.checked ? 'Correzione calcolata in uso' : 'Correzione a mano'); };
     function disegnaProg() {
@@ -2406,7 +2412,8 @@
     });
     $('[data-tsalva-avanzate]', f).onclick = function () {
       var req = { isteresi: f.isteresi.value, sonda: f.sondaId.value.trim() || f.sonda.value, correzioneAuto: f.corrAuto.checked };
-      if (!f.correzione.disabled) { req.correzione = f.correzione.value; req.correzioneH = f.correzioneH.value; }
+      req.correzioneH = f.correzioneH.value; // l'umidità si imposta sempre a mano
+      if (!f.correzione.disabled) req.correzione = f.correzione.value;
       manda(req, 'Sensore e regolazioni salvati');
     };
     f.onsubmit = function (e) {

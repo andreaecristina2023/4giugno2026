@@ -1081,11 +1081,11 @@ function termoCalcolo(t) {
     scartoT: mT == null ? null : (function (x) { return x == null ? null : Math.round(x * 100) / 100; })(sc(dT, mT)),
     scartoH: mH == null ? null : (function (x) { return x == null ? null : Math.round(x * 10) / 10; })(sc(dH, mH)) };
 }
+// la taratura calcola solo la temperatura; la correzione dell'umidità resta quella impostata a mano
 function termoApplicaCalcolo(t) {
   if (t.correzioneAuto === false) return;
   var c = termoCalcolo(t);
   if (c.t != null) t.correzione = Math.max(-5, Math.min(5, c.t));
-  if (c.h != null) t.correzioneH = Math.max(-25, Math.min(25, c.h));
 }
 // { quando: ms, rifT, rifH? } aggiunge una misura di confronto; { togli: quando } la toglie; { auto: bool } usa o no il calcolo
 function termoTaratura(req) {
@@ -1104,8 +1104,9 @@ function termoTaratura(req) {
     var manT = nn(req.senT), manH = nn(req.senH);
     if (manT != null && (!isFinite(manT) || manT < 0 || manT > 40)) throw new Error('Temperatura del sensore non valida');
     if (manH != null && (!isFinite(manH) || manH < 0 || manH > 100)) throw new Error('Umidità del sensore non valida');
-    var sen = manT != null ? { quando: quando, t: manT, h: manH, mano: true } : sensoreVicino(quando);
-    if (sen && !sen.mano && manH != null) sen.h = manH;
+    var vic = null; try { vic = sensoreVicino(quando); } catch (e) { }
+    // temperatura del sensore scritta a mano; l'umidità del sensore la prendo da sola dallo storico
+    var sen = manT != null ? { quando: quando, t: manT, h: manH != null ? manH : (vic ? vic.h : null), mano: true } : vic;
     // adesso e nessuna lettura in archivio: leggo il sensore al volo
     if (!sen && Math.abs(Date.now() - quando) < 10 * 60000 && t.sonda) {
       var l = termoLetturaSonda(shLeggiTutti([t.sonda], shConf())[t.sonda]);
