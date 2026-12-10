@@ -1861,6 +1861,24 @@
   }
   foglio.addEventListener('click', function (e) { if (e.target === foglio) foglio.close(); });
 
+  // tasto ✕ di chiusura, sempre visibile in alto a destra su ogni foglio (anche quando scorre)
+  function metteX(d) {
+    if (d.classList.contains('visore') || d.querySelector(':scope > .foglio-x-zona')) return;
+    var z = document.createElement('div'); z.className = 'foglio-x-zona';
+    z.innerHTML = '<button type="button" class="foglio-x" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+    z.firstChild.onclick = function () { d.close(); };
+    d.insertBefore(z, d.firstChild);
+  }
+  var mostraOrig = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () {
+    var d = this, r = mostraOrig.apply(d, arguments);
+    if (d.classList.contains('foglio')) {
+      metteX(d);
+      if (!d._osservaX) { d._osservaX = new MutationObserver(function () { if (d.open) metteX(d); }); d._osservaX.observe(d, { childList: true, attributes: true, attributeFilter: ['class'] }); }
+    }
+    return r;
+  };
+
   // pressione prolungata su una carta: chiede se modificarla (il clic che segue viene ignorato)
   var pressTimer = null, pressoLungo = false, pressoX = 0, pressoY = 0;
   function annullaPressione() { clearTimeout(pressTimer); pressTimer = null; }
