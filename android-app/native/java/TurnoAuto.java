@@ -17,6 +17,7 @@ import org.json.JSONObject;
  * { attivo, inTurno: "lavoro", dopo: "" (= il modo che c'era prima) | id, modi: [ ... ], intervalli: [ [inizioMs, fineMs], ... ] }
  * A inizio turno applica il modo "inTurno" (ricordando quello di prima); a fine turno rimette il modo di prima
  * solo se l'aveva cambiato lui. Una sola sveglia di sistema alla volta: al prossimo inizio o fine turno.
+ * Con "modo": false non cambia i modi; con "arrivato": true a inizio turno mostra l'avviso «Arrivato!» (Messaggi).
  */
 public class TurnoAuto extends BroadcastReceiver {
 
@@ -76,9 +77,22 @@ public class TurnoAuto extends BroadcastReceiver {
             else if (a > ora && (prossimo < 0 || a < prossimo)) prossimo = a;
         }
 
+        // «Arrivato!»: una notifica con suono a inizio turno (una sola per turno, non se il turno è iniziato da più di 3 ore)
+        if (dentroInizio >= 0 && conf.optBoolean("arrivato", false)) {
+            String a = "a:" + dentroInizio;
+            if (!a.equals(p.getString("turnoArrivato", ""))) {
+                if (ora - dentroInizio < 3 * 3600 * 1000L) Messaggi.avvisoArrivato(c);
+                p.edit().putString("turnoArrivato", a).apply();
+            }
+        }
+
+        // modo automatico (può essere spento anche con l'avviso «Arrivato!» acceso)
+        boolean modo = conf.optBoolean("modo", true);
         String fatto = p.getString("turnoAutoFatto", "");
         String inTurno = conf.optString("inTurno", "lavoro");
-        if (dentroInizio >= 0) {
+        if (!modo) {
+            // niente cambi di modo
+        } else if (dentroInizio >= 0) {
             String chiave = "i:" + dentroInizio;
             if (!chiave.equals(fatto)) {
                 String prima = ComandiTelefono.modoAttivo(c);

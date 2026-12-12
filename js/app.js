@@ -2625,7 +2625,9 @@
         var ta = turnoAuto(), opz = function (sel, extra) { return extra + lista.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.icona + ' ' + m.nome) + '</option>'; }).join(''); };
         return '<div class="rotazione-rapida turno-auto"><span><b>🚒 Modo automatico nei turni</b><span class="testo-muto">' + esc(testoProssimoTurno()) + '</span></span>' +
           '<span class="tipi due-tasti" role="group" aria-label="Modo automatico nei turni"><button type="button" data-tauto="1" style="--c:var(--sangiovese)" aria-pressed="' + ta.attivo + '">Sì</button><button type="button" data-tauto="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.attivo + '">No</button></span>' +
-          '<div class="due"><label class="campo">Durante il turno<select name="ta-in">' + opz(ta.inTurno, '') + '</select></label><label class="campo">A fine turno<select name="ta-dopo">' + opz(ta.dopo, '<option value="">Il modo di prima</option>') + '</select></label></div></div>';
+          '<div class="due"><label class="campo">Durante il turno<select name="ta-in">' + opz(ta.inTurno, '') + '</select></label><label class="campo">A fine turno<select name="ta-dopo">' + opz(ta.dopo, '<option value="">Il modo di prima</option>') + '</select></label></div></div>' +
+          (function () { var ap = altraPersona(); return '<div class="rotazione-rapida"><span><b>📲 «Arrivato!» a inizio turno</b><span class="testo-muto">' + (ap ? 'Notifica con suono: un tocco e WhatsApp apre la chat di ' + esc(ap.nome) + ' col messaggio pronto' : 'Prima inserisci il telefono dell\'altra persona in Dati personali') + '</span></span>' +
+            '<span class="tipi due-tasti" role="group" aria-label="Arrivato a inizio turno"><button type="button" data-arrivato="1" style="--c:var(--sangiovese)" aria-pressed="' + !!ta.arrivato + '">Sì</button><button type="button" data-arrivato="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.arrivato + '">No</button></span></div>'; })();
       })() : '') +
       '<div class="azioni"><button class="btn secondario" type="button" data-nuovo-modo>Nuovo modo</button></div>' +
       (Store.configurato() && Store.conf().chi ? '<div class="rotazione-rapida insieme"><span><b>🎧 Ascolta insieme</b><span class="testo-muto" id="ins-stato">Spotify: stesso brano, stesso punto, ognuno sul suo telefono</span></span><span></span><div class="azioni risc-azioni" id="ins-tasti"></div></div>' : '') +
@@ -2736,6 +2738,19 @@
         });
       };
     });
+    f.querySelectorAll('[data-arrivato]').forEach(function (b) {
+      b.onclick = function () {
+        var on = b.dataset.arrivato === '1';
+        f.querySelectorAll('[data-arrivato]').forEach(function (c) { c.setAttribute('aria-pressed', String(c === b)); });
+        salvaTurnoAuto({ arrivato: on }).then(function () {
+          if (!on) { toast('Avviso «Arrivato!» spento'); return; }
+          var tcfg = Store.settings().turni;
+          if (!tcfg || !tcfg.attivo || !tcfg.turno) toast('Imposta il tuo turno in Calendario → Turni VVF');
+          else if (!altraPersona()) toast('Manca il telefono dell\'altra persona in Dati personali');
+          else toast('A inizio turno arriva la notifica «Arrivato!»');
+        });
+      };
+    });
     var taIn = $('[name=ta-in]', f), taDopo = $('[name=ta-dopo]', f);
     if (taIn) taIn.onchange = function () { salvaTurnoAuto({ inTurno: taIn.value }); };
     if (taDopo) taDopo.onchange = function () { salvaTurnoAuto({ dopo: taDopo.value }); };
@@ -2820,13 +2835,13 @@
     out.forEach(function (x) { var u = uniti[uniti.length - 1]; if (u && x[0] <= u[1]) u[1] = Math.max(u[1], x[1]); else uniti.push(x.slice()); });
     return uniti.filter(function (x) { return x[1] > Date.now(); });
   }
-  function turnoAuto() { return Object.assign({ attivo: false, inTurno: 'lavoro', dopo: '' }, leggiLocale('aec.turnoAuto', {})); }
+  function turnoAuto() { return Object.assign({ attivo: false, arrivato: false, inTurno: 'lavoro', dopo: '' }, leggiLocale('aec.turnoAuto', {})); }
   var firmaTurnoAuto = '';
   function programmaTurnoAuto(forza) {
     if (!Native.isApp) return Promise.resolve(null);
     var ta = turnoAuto(), tcfg = Store.settings().turni;
-    var attivo = !!(ta.attivo && isAndrea() && tcfg && tcfg.attivo && tcfg.turno);
-    var conf = { attivo: attivo, inTurno: ta.inTurno, dopo: ta.dopo, modi: modi(), intervalli: attivo ? intervalliTurno(tcfg, 22) : [] };
+    var attivo = !!((ta.attivo || ta.arrivato) && isAndrea() && tcfg && tcfg.attivo && tcfg.turno);
+    var conf = { attivo: attivo, modo: !!ta.attivo, arrivato: !!ta.arrivato, inTurno: ta.inTurno, dopo: ta.dopo, modi: modi(), intervalli: attivo ? intervalliTurno(tcfg, 22) : [] };
     var firma = JSON.stringify(conf).replace(/"intervalli".*$/, '') + (conf.intervalli[0] || []).join() + conf.intervalli.length;
     if (!forza && firma === firmaTurnoAuto) return Promise.resolve(null);
     firmaTurnoAuto = firma;
