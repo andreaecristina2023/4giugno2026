@@ -130,6 +130,14 @@ public class AudioModiPlugin extends Plugin {
         }
     }
 
+    /** Prova dell'avviso «Arrivato!»: mostra subito la notifica con suono. */
+    @PluginMethod
+    public void provaArrivato(PluginCall call) {
+        if (Messaggi.altro(getContext()) == null) { call.reject("Manca il telefono dell'altra persona in Dati personali", "NO_NUMERO"); return; }
+        Messaggi.avvisoArrivato(getContext());
+        call.resolve();
+    }
+
     /**
      * Navigazione in auto con Google Maps: { lat, lon } oppure { q: indirizzo }.
      * Parte subito la guida (google.navigation, mode=d); senza Google Maps apre il link delle indicazioni.

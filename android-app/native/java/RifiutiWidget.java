@@ -156,17 +156,12 @@ public class RifiutiWidget extends AppWidgetProvider {
             boolean puo = context.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
             Intent chiama = new Intent(puo ? Intent.ACTION_CALL : Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", tel, null));
             chiama.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            PendingIntent piChiama = PendingIntent.getActivity(context, 7, chiama, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            v.setOnClickPendingIntent(R.id.r_colonna_chiama, piChiama);
-            v.setOnClickPendingIntent(R.id.r_chiama_icona, piChiama);
-            // il widget non riceve la pressione prolungata (è del launcher, per spostarlo): titolo e nome aprono
-            // la finestra con Chiama / WhatsApp / Telegram
-            Intent menu = new Intent(context, ChiamaPopup.class);
-            menu.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            PendingIntent piMenu = PendingIntent.getActivity(context, 8, menu, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            v.setOnClickPendingIntent(R.id.r_chiama_titolo, piMenu);
-            v.setOnClickPendingIntent(R.id.r_chiama_nome, piMenu);
-            v.setTextViewText(R.id.r_chiama_nome, ch.optString("nome", "") + " 💬");
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+            v.setOnClickPendingIntent(R.id.r_chiama_tel, PendingIntent.getActivity(context, 7, chiama, fl));
+            v.setOnClickPendingIntent(R.id.r_chiama_wa, PendingIntent.getActivity(context, 8, Messaggi.whatsapp(context, tel, ""), fl));
+            v.setOnClickPendingIntent(R.id.r_chiama_tg, PendingIntent.getActivity(context, 9, Messaggi.telegram(context, tel), fl));
+            String nome = ch.optString("nome", "");
+            v.setTextViewText(R.id.r_chiama_nome, nome.isEmpty() ? "Chiama" : nome);
             v.setViewVisibility(R.id.r_colonna_chiama, View.VISIBLE);
             v.setViewVisibility(R.id.r_sep2, View.VISIBLE);
         } else {

@@ -2627,7 +2627,8 @@
           '<span class="tipi due-tasti" role="group" aria-label="Modo automatico nei turni"><button type="button" data-tauto="1" style="--c:var(--sangiovese)" aria-pressed="' + ta.attivo + '">Sì</button><button type="button" data-tauto="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.attivo + '">No</button></span>' +
           '<div class="due"><label class="campo">Durante il turno<select name="ta-in">' + opz(ta.inTurno, '') + '</select></label><label class="campo">A fine turno<select name="ta-dopo">' + opz(ta.dopo, '<option value="">Il modo di prima</option>') + '</select></label></div></div>' +
           (function () { var ap = altraPersona(); return '<div class="rotazione-rapida"><span><b>📲 «Arrivato!» a inizio turno</b><span class="testo-muto">' + (ap ? 'Notifica con suono: un tocco e WhatsApp apre la chat di ' + esc(ap.nome) + ' col messaggio pronto' : 'Prima inserisci il telefono dell\'altra persona in Dati personali') + '</span></span>' +
-            '<span class="tipi due-tasti" role="group" aria-label="Arrivato a inizio turno"><button type="button" data-arrivato="1" style="--c:var(--sangiovese)" aria-pressed="' + !!ta.arrivato + '">Sì</button><button type="button" data-arrivato="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.arrivato + '">No</button></span></div>'; })();
+            '<span class="tipi due-tasti" role="group" aria-label="Arrivato a inizio turno"><button type="button" data-arrivato="1" style="--c:var(--sangiovese)" aria-pressed="' + !!ta.arrivato + '">Sì</button><button type="button" data-arrivato="0" style="--c:var(--sangiovese)" aria-pressed="' + !ta.arrivato + '">No</button></span>' +
+            (Native.isApp && ap ? '<div class="azioni risc-azioni"><button class="btn secondario piccolo" type="button" data-prova-arrivato>🔔 Prova adesso</button></div>' : '') + '</div>'; })();
       })() : '') +
       '<div class="azioni"><button class="btn secondario" type="button" data-nuovo-modo>Nuovo modo</button></div>' +
       (Store.configurato() && Store.conf().chi ? '<div class="rotazione-rapida insieme"><span><b>🎧 Ascolta insieme</b><span class="testo-muto" id="ins-stato">Spotify: stesso brano, stesso punto, ognuno sul suo telefono</span></span><span></span><div class="azioni risc-azioni" id="ins-tasti"></div></div>' : '') +
@@ -2751,6 +2752,10 @@
         });
       };
     });
+    var bpa = $('[data-prova-arrivato]', f);
+    if (bpa) bpa.onclick = function () {
+      Native.audio.provaArrivato().then(function () { toast('Notifica inviata: guarda in alto'); }).catch(function (e) { toast(e.message || 'Notifica non riuscita'); });
+    };
     var taIn = $('[name=ta-in]', f), taDopo = $('[name=ta-dopo]', f);
     if (taIn) taIn.onchange = function () { salvaTurnoAuto({ inTurno: taIn.value }); };
     if (taDopo) taDopo.onchange = function () { salvaTurnoAuto({ dopo: taDopo.value }); };

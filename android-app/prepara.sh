@@ -77,8 +77,6 @@ if 'CasaWidget' not in s:
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <activity android:name=".ChiamaPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="Chiama" />
         <activity android:name=".ModiPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="Modi" />
         <receiver android:name=".VpnEvento" android:exported="true" android:permission="it.andreaecristina.casa.permission.VPN" />
