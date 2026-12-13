@@ -2272,6 +2272,12 @@
       '<div class="due"><label class="campo">Comfort<span class="aiuto">Quando sei in casa</span><select name="comfort">' + opzioniGradi(null, false) + '</select></label>' +
       '<label class="campo">Ridotta<span class="aiuto">Notte e casa vuota</span><select name="ridotta">' + opzioniGradi(null, false) + '</select></label></div>' +
       '<div class="azioni"><button class="btn" type="submit">Salva il programma</button></div>' +
+      '<h4 class="termo-titoletto">Tasti T1 e T2 del widget</h4>' +
+      '<p class="testo-muto">Un tocco tiene quella temperatura (letta dal sensore) per la durata scelta, poi torna al programma. Lo stesso tasto di nuovo lo annulla.</p>' +
+      '<div class="campo-tris"><label class="campo">T1<select name="t1">' + opzioniGradi(null, false) + '</select></label>' +
+      '<label class="campo">T2<select name="t2">' + opzioniGradi(null, false) + '</select></label>' +
+      '<label class="campo">Per<select name="durataT">' + [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12].map(function (x) { return '<option value="' + x + '">' + (x < 1 ? '30 min' : String(x).replace('.', ',') + ' h') + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="azioni"><button class="btn secondario" type="button" data-tpreset-tocco="t1">▶ T1</button><button class="btn secondario" type="button" data-tpreset-tocco="t2">▶ T2</button><button class="btn secondario" type="button" data-tsalva-preset>Salva T1 e T2</button></div>' +
       '<details class="termo-avanzate"><summary>Sensore e regolazioni</summary><div class="campi">' +
         '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
         '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
@@ -2319,6 +2325,7 @@
         : modo === 'spento' ? 'A&C non accende la caldaia: decide solo il TH400.' : 'Caldaia bloccata: A&C legge soltanto la temperatura.';
       if (!campi) return;
       f.comfort.value = String(t.comfort); f.ridotta.value = String(t.ridotta);
+      f.t1.value = String(t.t1 != null ? t.t1 : 21); f.t2.value = String(t.t2 != null ? t.t2 : 18); f.durataT.value = String(t.durataT || 2);
       disegnaTarature(t);
       f.isteresi.value = String(t.isteresi);
       if (t.sonda && !f.sonda.querySelector('option[value="' + t.sonda + '"]')) f.sonda.insertAdjacentHTML('beforeend', '<option value="' + esc(t.sonda) + '">' + esc(t.sonda) + '</option>');
@@ -2432,6 +2439,12 @@
     }
     f.querySelectorAll('[data-tdelta]').forEach(function (b) { b.onclick = function () { manda({ delta: +b.dataset.tdelta }); }; });
     $('[data-tmanuale]', f).onclick = function () { manda({ manuale: null }, 'Torna al programma'); };
+    $('[data-tsalva-preset]', f).onclick = function () { manda({ t1: +f.t1.value, t2: +f.t2.value, durataT: +f.durataT.value }, 'T1 e T2 salvati'); };
+    f.querySelectorAll('[data-tpreset-tocco]').forEach(function (b) { b.onclick = function () {
+      manda({ t1: +f.t1.value, t2: +f.t2.value, durataT: +f.durataT.value, preset: b.dataset.tpresetTocco }).then(function (r) {
+        var ob = r && r.termo && r.termo.obiettivo; if (ob) toast(ob.preset ? '🌡 ' + gradi(ob.t) + ' fino alle ' + oraBreve(ob.fino) : 'Torna al programma');
+      });
+    }; });
     f.querySelectorAll('[data-tmodo]').forEach(function (b) {
       b.onclick = function () {
         var m = b.dataset.tmodo;

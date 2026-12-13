@@ -80,6 +80,11 @@ public class TermostatoWidget extends AppWidgetProvider {
         for (int id : m.getAppWidgetIds(new ComponentName(c, TermostatoWidget.class))) disegna(c, m, id);
     }
 
+    private static PendingIntent tastoPreset(Context c, int codice, String preset) {
+        Intent i = new Intent(c, TermostatoWidget.class).setAction(AZIONE).putExtra("preset", preset);
+        return PendingIntent.getBroadcast(c, 140 + codice, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private static PendingIntent tasto(Context c, int codice, double delta) {
         Intent i = new Intent(c, TermostatoWidget.class).setAction(AZIONE).putExtra("delta", delta);
         return PendingIntent.getBroadcast(c, 140 + codice, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -98,6 +103,15 @@ public class TermostatoWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.t_centro, PendingIntent.getActivity(c, 140, ri, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         v.setOnClickPendingIntent(R.id.t_meno, tasto(c, 1, -0.5));
         v.setOnClickPendingIntent(R.id.t_piu, tasto(c, 2, 0.5));
+        // T1 / T2: temperatura fissa per la durata scelta in A&C; acceso = colorato
+        JSONObject ob = t.optJSONObject("obiettivo");
+        String attivo = ob != null && ob.optBoolean("manuale") && ob.optLong("fino") > System.currentTimeMillis() ? ob.optString("preset", "") : "";
+        v.setTextViewText(R.id.t_t1_val, gradi(t.optDouble("t1", 21)));
+        v.setTextViewText(R.id.t_t2_val, gradi(t.optDouble("t2", 18)));
+        v.setInt(R.id.t_t1, "setBackgroundResource", "t1".equals(attivo) ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
+        v.setInt(R.id.t_t2, "setBackgroundResource", "t2".equals(attivo) ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
+        v.setOnClickPendingIntent(R.id.t_t1, tastoPreset(c, 3, "t1"));
+        v.setOnClickPendingIntent(R.id.t_t2, tastoPreset(c, 4, "t2"));
         manager.updateAppWidget(widgetId, v);
     }
 
@@ -106,9 +120,28 @@ public class TermostatoWidget extends AppWidgetProvider {
         super.onReceive(c, intent);
         if (!AZIONE.equals(intent.getAction())) return;
         final double delta = intent.getDoubleExtra("delta", 0);
+        final String preset = intent.getStringExtra("preset");
         final Context app = c.getApplicationContext();
         JSONObject t = dati(app);
         if ("estate".equals(t.optString("stagione"))) { Toast.makeText(c, "☀️ Modalità estate: riscaldamento bloccato", Toast.LENGTH_LONG).show(); return; }
+        if (preset != null) {
+            // subito il tasto colorato (o spento, se era già attivo), poi lo script
+            try {
+                JSONObject ob = t.optJSONObject("obiettivo"); if (ob == null) { ob = new JSONObject(); t.put("obiettivo", ob); }
+                boolean annulla = preset.equals(ob.optString("preset")) && ob.optBoolean("manuale") && ob.optLong("fino") > System.currentTimeMillis();
+                if (annulla) ob.put("manuale", false).put("preset", "");
+                else { double h = t.optDouble("durataT", 2); ob.put("t", t.optDouble(preset, 20)).put("manuale", true).put("preset", preset).put("fino", System.currentTimeMillis() + (long) (h * 3600000)); t.put("attivo", true); }
+                salva(app, t); disegnaTutti(app);
+                Toast.makeText(c, annulla ? "Torna al programma" : "🌡 " + gradi(t.optDouble(preset, 20)) + " per " + gradi(t.optDouble("durataT", 2)).replace("°", " h"), Toast.LENGTH_SHORT).show();
+            } catch (Exception ignored) { }
+            final PendingResult pr = goAsync();
+            new Thread(() -> {
+                try { imposta(app, new JSONObject().put("preset", preset)); }
+                catch (Exception e) { LuciWidget.avviso(app, e.getMessage()); try { aggiorna(app, false); } catch (Exception ignored) { } }
+                finally { new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { disegnaTutti(app); ComandiWidget.aggiornaTutti(app); }); pr.finish(); }
+            }).start();
+            return;
+        }
         if (!t.optBoolean("attivo")) { Toast.makeText(c, "Accendi il termostato dalla finestrella (tocca al centro)", Toast.LENGTH_LONG).show(); return; }
         // subito il numero nuovo nel widget, poi lo script
         try { JSONObject ob = t.optJSONObject("obiettivo"); if (ob != null) { ob.put("t", ob.optDouble("t") + delta).put("manuale", true); salva(app, t); disegnaTutti(app); } } catch (Exception ignored) { }

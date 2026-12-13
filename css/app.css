@@ -742,3 +742,6 @@ dialog.foglio:has(#form-modi) #form-modi { min-height: 100%; box-sizing: border-
 .tar-griglia b { font-size: 13px; }
 .tar-griglia input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--confine); background: var(--superficie); color: inherit; }
 .tar-calcolo code { font-size: 13px; white-space: normal; }
+
+/* termostato: T1, T2 e durata su una riga */
+#form-termo .campo-tris { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

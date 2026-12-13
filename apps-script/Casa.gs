@@ -951,7 +951,7 @@ function shellyCloud(req) {
 // ---------------- Termostato (Shelly H&T Gen3 + Shelly 1 Gen3 sulla caldaia, via Shelly Cloud) ----------------
 // Gira qui ogni 5 minuti, anche a telefoni spenti. Accende sempre con spegnimento automatico dopo 15 minuti:
 // se lo script si ferma, la caldaia si spegne da sola e torna a comandare il termostato di casa (TH400).
-var TERMO_DEF = { attivo: false, stagione: 'inverno', comfort: 20, ridotta: 17, fasce: '06:30-08:30, 17:00-23:00', fasceFestivi: '', isteresi: 0.3, correzione: 0, correzioneH: 0, correzioneAuto: true, tarature: [], sonda: '' };
+var TERMO_DEF = { attivo: false, stagione: 'inverno', comfort: 20, ridotta: 17, t1: 21, t2: 18, durataT: 2, fasce: '06:30-08:30, 17:00-23:00', fasceFestivi: '', isteresi: 0.3, correzione: 0, correzioneH: 0, correzioneAuto: true, tarature: [], sonda: '' };
 var FOGLIO_SENSORE = 'Sensore'; // storico delle letture del sensore (ogni ~10 minuti, ~30 giorni) per la taratura
 function termoConf() {
   var t = {}; try { t = JSON.parse(PropertiesService.getScriptProperties().getProperty('TERMO') || '{}'); } catch (e) { t = {}; }
@@ -981,7 +981,7 @@ function termoValore(t, d) {
 // temperatura voluta adesso, e quando cambia (ricerca a passi di 5 minuti fino a 2 giorni)
 function termoObiettivo(t, ora) {
   ora = ora || new Date();
-  if (t.manuale && t.manuale.fino > ora.getTime()) return { t: t.manuale.t, manuale: true, fino: t.manuale.fino };
+  if (t.manuale && t.manuale.fino > ora.getTime()) return { t: t.manuale.t, manuale: true, fino: t.manuale.fino, preset: t.manuale.preset || '' };
   var ora0 = termoValore(t, ora), fino = 0, base = Math.ceil(ora.getTime() / 300000) * 300000;
   for (var k = 0; k <= 576; k++) { var v = termoValore(t, new Date(base + k * 300000)); if (v.t !== ora0.t) { fino = base + k * 300000; break; } }
   return { t: ora0.t, comfort: ora0.comfort, fino: fino };
@@ -1163,7 +1163,7 @@ function termoTaratura(req) {
 function termoRisposta(t) {
   t = t || termoConf();
   return { ok: true, termo: { attivo: !!t.attivo, stagione: t.stagione, fasceFestivi: t.fasceFestivi, correzione: t.correzione,
-    correzioneH: t.correzioneH || 0, settimana: Array.isArray(t.settimana) ? t.settimana : null, correzioneAuto: t.correzioneAuto !== false, tarature: t.tarature || [], calcolo: termoCalcolo(t), comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
+    correzioneH: t.correzioneH || 0, t1: t.t1, t2: t.t2, durataT: t.durataT, settimana: Array.isArray(t.settimana) ? t.settimana : null, correzioneAuto: t.correzioneAuto !== false, tarature: t.tarature || [], calcolo: termoCalcolo(t), comfort: t.comfort, ridotta: t.ridotta, fasce: t.fasce, isteresi: t.isteresi, sonda: t.sonda, manuale: t.manuale || null,
     obiettivo: termoObiettivo(t), ultimo: t.ultimo || null, giro: ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'termoGiro'; }) } };
 }
 // aprendo il termostato rileggo dal cloud solo se l'ultimo controllo ha più di un minuto (meno richieste a Shelly)
@@ -1175,6 +1175,10 @@ function termoImposta(req) {
   var t = termoConf(), num = function (v, min, max) { v = +v; return isFinite(v) ? Math.max(min, Math.min(max, Math.round(v * 2) / 2)) : null; };
   if (req.comfort !== undefined && num(req.comfort, 5, 28) !== null) t.comfort = num(req.comfort, 5, 28);
   if (req.ridotta !== undefined && num(req.ridotta, 5, 28) !== null) t.ridotta = num(req.ridotta, 5, 28);
+  // tasti T1 / T2 del widget: temperatura fissa per «durataT» ore, poi torna al programma
+  if (req.t1 !== undefined && num(req.t1, 5, 28) !== null) t.t1 = num(req.t1, 5, 28);
+  if (req.t2 !== undefined && num(req.t2, 5, 28) !== null) t.t2 = num(req.t2, 5, 28);
+  if (req.durataT !== undefined && isFinite(+req.durataT)) t.durataT = Math.max(0.5, Math.min(24, Math.round(+req.durataT * 2) / 2));
   if (req.isteresi !== undefined && isFinite(+req.isteresi)) t.isteresi = Math.max(0.1, Math.min(2, +req.isteresi));
   if (req.settimana !== undefined) {
     if (req.settimana === null) delete t.settimana;
@@ -1203,6 +1207,13 @@ function termoImposta(req) {
   if (req.delta) { var ob = termoObiettivo(t); var nuovo = num(ob.t + (+req.delta), 5, 28); t.manuale = { t: nuovo, fino: ob.manuale ? ob.fino : (ob.fino || Date.now() + 4 * 3600000) }; }
   if (req.manuale === null) delete t.manuale;
   if (req.attivo !== undefined) { t.attivo = !!req.attivo; if (!t.attivo) delete t.manuale; }
+  if (req.preset === 't1' || req.preset === 't2') {
+    if (t.stagione === 'estate') throw new Error('☀️ Modalità estate: riscaldamento bloccato (cambiala nel termostato)');
+    if (!t.sonda) throw new Error('Prima scegli il sensore nel termostato');
+    // stesso tasto di nuovo mentre è attivo = torna al programma
+    if (t.manuale && t.manuale.preset === req.preset && t.manuale.fino > Date.now()) delete t.manuale;
+    else { t.attivo = true; t.manuale = { t: t[req.preset], fino: Date.now() + t.durataT * 3600000, preset: req.preset }; }
+  }
   termoSalva(t);
   termoTrigger(true); // in estate o spento gira lo stesso: legge il sensore e spegne la caldaia se l'aveva accesa lui
   return termoRisposta(termoGiro());
