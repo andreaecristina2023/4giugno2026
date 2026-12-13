@@ -50,7 +50,7 @@
         <TextView android:id="@+id/r_chiama_nome" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Chiama"
             android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:maxLines="1" android:paddingBottom="2dp" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"/>
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
-            <TextView android:id="@+id/r_chiama_tel" android:layout_width="34dp" android:layout_height="30dp" android:text="📞" android:textSize="21sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Chiama"/>
+            <TextView android:id="@+id/r_chiama_tel" android:layout_width="34dp" android:layout_height="30dp" android:text="☎️" android:textSize="21sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Chiama"/>
             <TextView android:id="@+id/r_chiama_wa" android:layout_width="34dp" android:layout_height="30dp" android:text="💬" android:textSize="21sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="WhatsApp"/>
             <TextView android:id="@+id/r_chiama_tg" android:layout_width="34dp" android:layout_height="30dp" android:text="✈️" android:textSize="21sp" android:gravity="center" android:includeFontPadding="false" android:contentDescription="Telegram"/>
         </LinearLayout>
@@ -62,5 +62,5 @@
     </LinearLayout>
     </LinearLayout>
     <!-- termostato (T1 / − / temperatura / + / T2), nascosto se il termostato non è configurato -->
-    <include layout="@layout/widget_termostato_riga" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginTop="6dp"/>
+    <include layout="@layout/widget_termostato_riga" android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginTop="6dp"/>
 </LinearLayout>
