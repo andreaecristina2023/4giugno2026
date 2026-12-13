@@ -1033,7 +1033,9 @@ function termoGiro() {
       t.nostro = false; r.azione = 'senza sonda'; r.errore = t.sonda ? 'Il sensore non manda la temperatura da più di 3 ore' : 'Nessun sensore di temperatura scelto';
     } else {
       var temp = r.sonda.t, ist = +t.isteresi || 0.3;
-      var serve = temp < ob.t - ist ? true : temp >= ob.t + ist ? false : (t.nostro && acceso);
+      // con una temperatura scelta a mano (T1/T2, − / +) parte appena la casa è sotto i gradi voluti, senza aspettare l'isteresi
+      var sotto = ob.manuale ? ob.t : ob.t - ist;
+      var serve = temp < sotto ? true : temp >= ob.t + ist ? false : (t.nostro && acceso);
       if (acceso && !t.nostro) r.azione = 'acceso a mano';
       else if (serve) { termoComanda(c, caldaia, true, 900); t.nostro = true; r.acceso = true; r.fine = Date.now() + 900000; r.azione = 'scalda'; }
       else if (t.nostro && acceso) { termoComanda(c, caldaia, false); t.nostro = false; r.acceso = false; r.fine = 0; r.azione = 'spegne'; }
