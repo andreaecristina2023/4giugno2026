@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget rifiuti: a sinistra "Stasera fuori" sopra i bidoni, a destra l'elmetto sopra i turni del giorno,
+<!-- Widget rifiuti (con sotto la riga del termostato): a sinistra "Stasera fuori" sopra i bidoni, a destra l'elmetto sopra i turni del giorno,
      allineati con i nomi dei bidoni. Sfondo grigio semitrasparente. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/r_radice" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_rifiuti_sfondo"
+    android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/widget_rifiuti_sfondo"
     android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="5dp" android:paddingBottom="5dp">
     <!-- riga interna allineata in alto: titoli, icone e nomi delle colonne sempre alla stessa altezza -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
@@ -61,4 +61,6 @@
         </LinearLayout>
     </LinearLayout>
     </LinearLayout>
+    <!-- termostato (T1 / − / temperatura / + / T2), nascosto se il termostato non è configurato -->
+    <include layout="@layout/widget_termostato_riga" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginTop="6dp"/>
 </LinearLayout>

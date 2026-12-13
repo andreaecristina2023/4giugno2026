@@ -78,6 +78,7 @@ public class TermostatoWidget extends AppWidgetProvider {
     static void disegnaTutti(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         for (int id : m.getAppWidgetIds(new ComponentName(c, TermostatoWidget.class))) disegna(c, m, id);
+        RifiutiWidget.aggiornaTutti(c); // il widget Rifiuti ha la stessa riga del termostato
     }
 
     private static PendingIntent tastoPreset(Context c, int codice, String preset) {
@@ -92,6 +93,15 @@ public class TermostatoWidget extends AppWidgetProvider {
 
     static void disegna(Context c, AppWidgetManager manager, int widgetId) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_termostato);
+        riempi(c, v);
+        manager.updateAppWidget(widgetId, v);
+    }
+
+    /** Termostato configurato (c'è almeno una risposta dello script)? */
+    static boolean configurato(Context c) { return dati(c).has("attivo"); }
+
+    /** Riempie la riga del termostato (layout widget_termostato_riga) in qualsiasi widget che la contiene. */
+    static void riempi(Context c, RemoteViews v) {
         JSONObject t = dati(c), u = t.optJSONObject("ultimo"), sonda = u != null ? u.optJSONObject("sonda") : null;
         v.setTextViewText(R.id.t_temp, "🌡 " + (sonda != null ? gradi(sonda.optDouble("t")) + (sonda.isNull("h") ? "" : "  " + sonda.optInt("h") + "%") : "--°"));
         v.setTextViewText(R.id.t_info, riassunto(t));
@@ -112,7 +122,6 @@ public class TermostatoWidget extends AppWidgetProvider {
         v.setInt(R.id.t_t2, "setBackgroundResource", "t2".equals(attivo) ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
         v.setOnClickPendingIntent(R.id.t_t1, tastoPreset(c, 3, "t1"));
         v.setOnClickPendingIntent(R.id.t_t2, tastoPreset(c, 4, "t2"));
-        manager.updateAppWidget(widgetId, v);
     }
 
     @Override
