@@ -2225,6 +2225,24 @@
       .map(function (f) { return f.da + '-' + (f.a === '00:00' ? '24:00' : f.a) + (f.t != null ? '=' + f.t : ''); }).join(', ');
   }
   function minuti(h) { var p = String(h).split(':'); return (+p[0]) * 60 + (+p[1] || 0); }
+  function oreCaldaiaHtml(m, oggi) {
+    var giorno = function (k) { var d = new Date(oggi + 'T12:00:00'); d.setDate(d.getDate() - k); return d.toISOString().slice(0, 10); };
+    var somma = function (filtro) { return Object.keys(m).filter(filtro).reduce(function (s, k) { return s + (+m[k] || 0); }, 0); };
+    var hm = function (min) { min = Math.round(min); return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : ''); };
+    var d7 = giorno(6), d30 = giorno(29), mese = oggi.slice(0, 7);
+    var dm = new Date(oggi + 'T12:00:00'); dm.setDate(1); dm.setMonth(dm.getMonth() - 1); var meseScorso = dm.toISOString().slice(0, 7);
+    var anno = +oggi.slice(0, 4), inizioStag = (+oggi.slice(5, 7) >= 7 ? anno : anno - 1) + '-10-01';
+    var voci = [['Oggi', somma(function (k) { return k === oggi; })], ['Ieri', somma(function (k) { return k === giorno(1); })],
+      ['Ultimi 7 giorni', somma(function (k) { return k >= d7; })], ['Questo mese', somma(function (k) { return k.slice(0, 7) === mese; })],
+      ['Mese scorso', somma(function (k) { return k.slice(0, 7) === meseScorso; })], ['Stagione (da ottobre)', somma(function (k) { return k >= inizioStag; })]];
+    if (!Object.keys(m).length) return '<p class="testo-muto">Ancora nessun dato: lo script conta le ore da adesso in poi, a ogni controllo (ogni 5 minuti).</p>';
+    var max = 60; for (var k = 0; k < 30; k++) max = Math.max(max, +m[giorno(k)] || 0);
+    var barre = ''; for (var j = 29; j >= 0; j--) { var g = giorno(j), v = +m[g] || 0;
+      barre += '<span class="ore-barra' + (j === 0 ? ' oggi' : '') + '" title="' + g.slice(8) + '/' + g.slice(5, 7) + ': ' + hm(v) + '"><i style="height:' + Math.round(v / max * 100) + '%"></i></span>'; }
+    return '<div class="ore-griglia">' + voci.map(function (x) { return '<span>' + x[0] + '</span><b>' + hm(x[1]) + '</b>'; }).join('') + '</div>' +
+      '<p class="termo-titoletto">Ultimi 30 giorni <span class="testo-muto">(max ' + hm(max) + ' al giorno)</span></p><div class="ore-grafico">' + barre + '</div>' +
+      '<p class="testo-muto">Conta tutte le accensioni (termostato di A&amp;C, TH400, tasti 1 h / 2 h) leggendo lo Shelly ogni 5 minuti: è una stima, con un margine di qualche minuto.</p>';
+  }
   function opzioniGradi(sel, conComfort) {
     var o = conComfort ? '<option value=""' + (sel == null ? ' selected' : '') + '>Comfort</option>' : '';
     for (var g = 10; g <= 26; g += 0.5) o += '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + gradi(g) + '</option>';
@@ -2278,6 +2296,7 @@
       '<label class="campo">T2<select name="t2">' + opzioniGradi(null, false) + '</select></label>' +
       '<label class="campo">Per<select name="durataT">' + [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12].map(function (x) { return '<option value="' + x + '">' + (x < 1 ? '30 min' : String(x).replace('.', ',') + ' h') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="azioni"><button class="btn secondario" type="button" data-tpreset-tocco="t1">▶ T1</button><button class="btn secondario" type="button" data-tpreset-tocco="t2">▶ T2</button><button class="btn secondario" type="button" data-tsalva-preset>Salva T1 e T2</button></div>' +
+      '<details class="termo-avanzate" data-tore><summary>📊 Ore di caldaia</summary><div id="tq-ore"><p class="testo-muto">…</p></div></details>' +
       '<details class="termo-avanzate"><summary>Sensore e regolazioni</summary><div class="campi">' +
         '<label class="campo">Sensore<select name="sonda"><option value="">— nessuno —</option></select></label>' +
         '<div class="azioni"><button class="btn secondario piccolo" type="button" data-tcerca>🔎 Cerca il sensore</button></div>' +
@@ -2439,6 +2458,12 @@
     }
     f.querySelectorAll('[data-tdelta]').forEach(function (b) { b.onclick = function () { manda({ delta: +b.dataset.tdelta }); }; });
     $('[data-tmanuale]', f).onclick = function () { manda({ manuale: null }, 'Torna al programma'); };
+    // 📊 ore di funzionamento della caldaia (contate dallo script a ogni giro di 5 minuti)
+    $('[data-tore]', f).addEventListener('toggle', function () {
+      if (!this.open) return;
+      var box = $('#tq-ore', f);
+      Store.chiama('termo_ore', {}).then(function (r) { box.innerHTML = oreCaldaiaHtml(r.minuti || {}, r.oggi); }).catch(function (e) { box.innerHTML = '<p class="testo-muto">' + esc(e.message) + '</p>'; });
+    });
     $('[data-tsalva-preset]', f).onclick = function () { manda({ t1: +f.t1.value, t2: +f.t2.value, durataT: +f.durataT.value }, 'T1 e T2 salvati'); };
     f.querySelectorAll('[data-tpreset-tocco]').forEach(function (b) { b.onclick = function () {
       manda({ t1: +f.t1.value, t2: +f.t2.value, durataT: +f.durataT.value, preset: b.dataset.tpresetTocco }).then(function (r) {

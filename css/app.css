@@ -745,3 +745,10 @@ dialog.foglio:has(#form-modi) #form-modi { min-height: 100%; box-sizing: border-
 
 /* termostato: T1, T2 e durata su una riga */
 #form-termo .campo-tris { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+/* 📊 ore di caldaia */
+.ore-griglia { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 6px 0 10px; }
+.ore-grafico { display: flex; align-items: flex-end; gap: 2px; height: 70px; padding: 4px 0; border-bottom: 1px solid var(--confine, #ccc); }
+.ore-barra { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.ore-barra i { display: block; width: 100%; min-height: 1px; background: var(--sangiovese, #7a1f3d); border-radius: 2px 2px 0 0; opacity: .75; }
+.ore-barra.oggi i { opacity: 1; }

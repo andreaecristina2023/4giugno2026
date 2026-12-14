@@ -29,7 +29,7 @@ public class ComandiWidget extends AppWidgetProvider {
         {
             final PendingResult pr = goAsync();
             final Context app = context.getApplicationContext();
-            new Thread(() -> { try { LuciWidget.riallinea(app); TvCasa.verificaAccesa(app); try { RiscaldamentoPopup.aggiorna(app); aggiornaTutti(app); } catch (Exception ignored) { } } finally { pr.finish(); } }).start();
+            new Thread(() -> { try { LuciWidget.riallinea(app); TvCasa.verificaAccesa(app); try { RiscaldamentoPopup.aggiorna(app); } catch (Exception ignored) { } try { if (ScriptCasa.attivo(app) && TermostatoWidget.configurato(app)) TermostatoWidget.aggiorna(app, false); } catch (Exception ignored) { } aggiornaTutti(app); } finally { pr.finish(); } }).start();
         }
     }
 
@@ -121,7 +121,13 @@ public class ComandiWidget extends AppWidgetProvider {
         long fine = RiscaldamentoPopup.fine(c);
         if (caldo && fine > 0 && fine < System.currentTimeMillis()) caldo = false; // il timer è già scaduto
         v.setTextViewText(R.id.c_tvon_i, "🔥");
-        v.setTextViewText(R.id.c_tvon_t, caldo ? (fine > 0 ? "fino " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(new java.util.Date(fine)) : "Acceso") : "Caldaia");
+        // sotto la fiamma: con il termostato acceso i gradi voluti (✋ se scelti a mano), altrimenti lo stato
+        JSONObject tm = TermostatoWidget.dati(c), tob = tm.optJSONObject("obiettivo");
+        String etich;
+        if ("estate".equals(tm.optString("stagione"))) etich = "☀️ Estate";
+        else if (tm.optBoolean("attivo") && tob != null && tob.has("t")) etich = TermostatoWidget.gradi(tob.optDouble("t")) + (tob.optBoolean("manuale") ? " ✋" : "") + (caldo ? " · on" : "");
+        else etich = caldo ? (fine > 0 ? "fino " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(new java.util.Date(fine)) : "Acceso") : "Spenta";
+        v.setTextViewText(R.id.c_tvon_t, etich);
         v.setInt(R.id.c_tvon, "setBackgroundResource", caldo ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
 
         boolean andrea = conf.optBoolean("andrea", false);

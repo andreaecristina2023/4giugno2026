@@ -78,7 +78,6 @@ public class TermostatoWidget extends AppWidgetProvider {
     static void disegnaTutti(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         for (int id : m.getAppWidgetIds(new ComponentName(c, TermostatoWidget.class))) disegna(c, m, id);
-        RifiutiWidget.aggiornaTutti(c); // il widget Rifiuti ha la stessa riga del termostato
     }
 
     private static PendingIntent tastoPreset(Context c, int codice, String preset) {

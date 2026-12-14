@@ -16,7 +16,7 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
-/** Finestrella del tasto 🔥 del widget: stato della caldaia e 1 h / 2 h / Spegni (Shelly in parallelo al termostato). */
+/** Telecomando della caldaia (tasto 🔥 del widget Comandi): stato, 1 h / 2 h / Spegni e termostato (T1, −, Auto, +, T2). */
 public class RiscaldamentoPopup extends Activity {
 
     static String ip(Context c) { return c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("caldaiaIp", "192.168.1.198"); }
@@ -121,6 +121,12 @@ public class RiscaldamentoPopup extends Activity {
             r2.addView(autoTasto, peso());
             r2.addView(tastoTermo("+", 0.5), peso());
             scheda.addView(r2);
+            // T1 / T2: temperatura fissa per la durata scelta in A&C, poi torna al programma
+            LinearLayout r3 = new LinearLayout(this);
+            r3.setOrientation(LinearLayout.HORIZONTAL); r3.setPadding(0, dp(8), 0, 0);
+            t1Tasto = tastoPreset("t1"); t2Tasto = tastoPreset("t2");
+            r3.addView(t1Tasto, peso()); r3.addView(t2Tasto, peso());
+            scheda.addView(r3);
             mostraTermo(TermostatoWidget.dati(this));
             new Thread(() -> { try { JSONObject tr = TermostatoWidget.aggiorna(getApplicationContext(), false); ui.post(() -> mostraTermo(tr)); } catch (Exception e) { ui.post(() -> termo.setText("🌡 " + e.getMessage())); } }).start();
         }
@@ -128,7 +134,21 @@ public class RiscaldamentoPopup extends Activity {
         new Thread(() -> { try { aggiorna(getApplicationContext()); } catch (Exception e) { ui.post(() -> stato.setText(e.getMessage())); return; } ui.post(() -> { stato.setText(testo(this)); ComandiWidget.aggiornaTutti(getApplicationContext()); }); }).start();
     }
 
-    TextView termo, autoTasto;
+    TextView termo, autoTasto, t1Tasto, t2Tasto;
+
+    TextView tastoPreset(String p) {
+        TextView b = new TextView(this);
+        b.setGravity(Gravity.CENTER); b.setTextSize(16); b.setTypeface(b.getTypeface(), android.graphics.Typeface.BOLD);
+        b.setOnClickListener(v -> {
+            final Context app = getApplicationContext();
+            termo.setText("…");
+            new Thread(() -> {
+                try { JSONObject t = TermostatoWidget.imposta(app, new JSONObject().put("preset", p)); ui.post(() -> { mostraTermo(t); stato.setText(testo(app)); ComandiWidget.aggiornaTutti(app); TermostatoWidget.disegnaTutti(app); }); }
+                catch (Exception e) { ui.post(() -> termo.setText(e.getMessage())); }
+            }).start();
+        });
+        return b;
+    }
 
     void mostraTermo(JSONObject t) {
         if (termo == null || t == null) return;
@@ -139,6 +159,16 @@ public class RiscaldamentoPopup extends Activity {
         autoTasto.setText(on ? "Auto ✓" : "Auto");
         autoTasto.setTextColor(on ? Color.WHITE : inchiostro);
         autoTasto.setBackground(sfondo(on ? sangiovese : carta, 16, on ? 0 : confine));
+        JSONObject ob = t.optJSONObject("obiettivo");
+        String attivo = ob != null && ob.optBoolean("manuale") && ob.optLong("fino") > System.currentTimeMillis() ? ob.optString("preset", "") : "";
+        for (String p : new String[] { "t1", "t2" }) {
+            TextView b = "t1".equals(p) ? t1Tasto : t2Tasto; if (b == null) continue;
+            boolean sel = p.equals(attivo);
+            String fino = sel ? " ✓ fino " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(new java.util.Date(ob.optLong("fino"))) : "";
+            b.setText(p.toUpperCase() + "  " + TermostatoWidget.gradi(t.optDouble(p, "t1".equals(p) ? 21 : 18)) + fino);
+            b.setTextColor(sel ? Color.WHITE : inchiostro);
+            b.setBackground(sfondo(sel ? sangiovese : carta, 16, sel ? 0 : confine));
+        }
     }
 
     TextView tastoTermo(String testo, double delta) {

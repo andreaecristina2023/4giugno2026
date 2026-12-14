@@ -34,11 +34,6 @@ public class RifiutiWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) disegna(context, manager, id);
-        // riga del termostato: rileggo lo stato dallo script (come il widget A&C Termostato)
-        if (!ScriptCasa.attivo(context) || !TermostatoWidget.configurato(context)) return;
-        final PendingResult pr = goAsync();
-        final Context app = context.getApplicationContext();
-        new Thread(() -> { try { TermostatoWidget.aggiorna(app, false); TermostatoWidget.disegnaTutti(app); } catch (Exception ignored) { } finally { pr.finish(); } }).start();
     }
 
     public static void aggiornaTutti(Context context) {
@@ -173,10 +168,6 @@ public class RifiutiWidget extends AppWidgetProvider {
             v.setViewVisibility(R.id.r_colonna_chiama, View.GONE);
             v.setViewVisibility(R.id.r_sep2, View.GONE);
         }
-        // riga del termostato sotto (solo se il termostato è configurato in A&C)
-        boolean termo = TermostatoWidget.configurato(context);
-        v.setViewVisibility(R.id.t_riga, termo ? View.VISIBLE : View.GONE);
-        if (termo) TermostatoWidget.riempi(context, v);
         manager.updateAppWidget(widgetId, v);
     }
 }

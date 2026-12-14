@@ -107,6 +107,7 @@ function doPost(e) {
     else if (req.azione === 'termo_imposta') out = termoImposta(req);
     else if (req.azione === 'termo_sonde') out = termoCercaSonde();
     else if (req.azione === 'termo_taratura') out = termoTaratura(req);
+    else if (req.azione === 'termo_ore') out = caldaiaOre();
     else if (req.azione === 'script_aggiorna') out = aggiornaDaGithub({ forza: !!req.forza, url: req.url });
     else if (req.azione === 'script_ripristina') out = ripristinaScript({ url: req.url });
     else if (req.azione === 'script_info') out = infoScript();
@@ -1014,6 +1015,7 @@ function termoGiro() {
     var ids = [caldaia]; if (t.sonda) ids.push(t.sonda);
     var m = shLeggiTutti(ids, c), rel = ((m[caldaia] || {}).status || {})['switch:0'] || {};
     var acceso = !!rel.output;
+    caldaiaConta(t.ultimo, Date.now());
     r = { quando: Date.now(), acceso: acceso, fine: acceso && rel.timer_started_at && rel.timer_duration ? Math.round((rel.timer_started_at + rel.timer_duration) * 1000) : 0 };
     var letto = t.sonda ? termoLetturaSonda(m[t.sonda]) : null;
     if (letto) {
@@ -1044,6 +1046,24 @@ function termoGiro() {
   } catch (e) { r.errore = String(e.message || e); r.quando = Date.now(); }
   finally { t.ultimo = r; termoSalva(t); lock.releaseLock(); }
   return t;
+}
+// ---- ore di funzionamento della caldaia: a ogni giro aggiungo il tempo dal giro prima, se allora era accesa ----
+// (conta anche le accensioni dal TH400 e dai tasti 1 h / 2 h: lo stato è quello letto dallo Shelly)
+function caldaiaConta(prima, ora) {
+  if (!prima || !prima.quando || !prima.acceso || prima.errore) return;
+  var fine = prima.fine && prima.fine < ora ? prima.fine : ora; // timer scaduto nel frattempo
+  var da = prima.quando, min = Math.min(fine - da, 12 * 60000) / 60000; // al massimo 12 minuti (giro saltato = non so)
+  if (!(min > 0)) return;
+  var p = PropertiesService.getScriptProperties(), m = {};
+  try { m = JSON.parse(p.getProperty('CALDAIA_ORE') || '{}'); } catch (e) { m = {}; }
+  var g = Utilities.formatDate(new Date(da), 'Europe/Rome', 'yyyy-MM-dd');
+  m[g] = Math.round(((+m[g] || 0) + min) * 10) / 10;
+  var chiavi = Object.keys(m).sort(); while (chiavi.length > 400) delete m[chiavi.shift()];
+  p.setProperty('CALDAIA_ORE', JSON.stringify(m));
+}
+function caldaiaOre() {
+  var m = {}; try { m = JSON.parse(PropertiesService.getScriptProperties().getProperty('CALDAIA_ORE') || '{}'); } catch (e) { m = {}; }
+  return { ok: true, minuti: m, oggi: Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyy-MM-dd') };
 }
 function termoTrigger(on) {
   ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'termoGiro') ScriptApp.deleteTrigger(x); });
