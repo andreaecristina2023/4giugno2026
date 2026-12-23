@@ -1553,14 +1553,15 @@
       '</div>';
   }
   function vistaLuci() {
-    var d = luci.dati, h = testata('Luci', d && d.configurato ? (d.luci || []).filter(function (l) { return l.acceso; }).length + ' accese su ' + (d.luci || []).length + (d.locale ? ' · Wi-Fi di casa' : '') : 'Tuya / Smart Life');
+    var d = luci.dati, h = testata('Luci', d && d.configurato ? (d.luci || []).filter(function (l) { return l.acceso; }).length + ' accese su ' + (d.luci || []).length + (d.locale ? ((d.luci || []).some(function (l) { return l.cloud; }) ? ' · da fuori casa' : ' · Wi-Fi di casa') : '') : 'Tuya / Smart Life');
     h += '<div class="azioni luci-azioni"><button type="button" class="btn secondario piccolo" data-luci-aggiorna>↻ Aggiorna</button><button type="button" class="btn secondario piccolo" data-luci-imposta>⚙ Collegamento Tuya</button></div>';
     if (luci.carico && !d) h += '<div class="vuoto">Cerco le luci…</div>';
     else if (luci.errore) h += '<div class="vuoto">' + esc(luci.errore) + (/Aggiorna lo script/.test(luci.errore) ? '<br><span class="testo-muto">Serve la nuova versione di Casa.gs (README → «Aggiornare lo script»).</span>' : '') + '</div>';
     else if (d && !d.configurato) h += guidaTuya();
     else if (d) {
       var pref = luciPreferite(), lista = (d.luci || []).slice().sort(function (a, b) { return (pref.indexOf(a.id) < 0) - (pref.indexOf(b.id) < 0) || String(a.nome).localeCompare(String(b.nome)); });
-      if (d.locale && lista.length && !lista.some(function (l) { return l.online; })) h += '<p class="testo-muto">Nessuna luce risponde: le luci si comandano solo dal <b>Wi-Fi di casa</b>. Se sei a casa, tocca ↻ Aggiorna.</p>';
+      if (d.locale && lista.length && !lista.some(function (l) { return l.online; })) h += '<p class="testo-muto">Nessuna luce risponde: sei a casa? Tocca ↻ Aggiorna. Da fuori serve lo Shelly collegato al cloud (⚙ Modi → 🔥 Riscaldamento → Da fuori casa).</p>';
+      if (d.locale && lista.some(function (l) { return l.cloud; })) h += '<p class="testo-muto">☁️ Sei fuori casa: puoi <b>accendere e spegnere</b>. Luminosità e colori tornano sul Wi-Fi di casa.</p>';
       h += lista.length ? '<div class="luci-griglia">' + lista.map(function (l) { return cardLuce(l, pref); }).join('') + '</div>' : '<div class="vuoto">Nessuna luce trovata nell\'account collegato' + (d.altri ? ' (' + d.altri + ' altri dispositivi)' : '') + '.</div>';
       h += '<p class="testo-muto">☆ = nel widget «A&amp;C Comandi»: la prima è il tasto 💡 Luce, tutte (massimo 6) nella finestra 🎨 Colori luci. Se non ne scegli nessuna valgono le prime.</p>';
       var sw = scenaWidget();
@@ -2521,7 +2522,7 @@
         return Store.chiama('shelly_cloud_imposta', req);
       }).then(function (r) {
         foglio.close();
-        toast(r.dispositivi.indexOf('caldaia') >= 0 ? '☁️ Collegato: caldaia ' + (r.stato && r.stato.output ? 'accesa' : 'spenta') : '☁️ Chiave salvata, ma manca la caldaia: riprova dal Wi-Fi di casa');
+        toast(r.dispositivi.indexOf('caldaia') >= 0 ? '☁️ Collegato: caldaia ' + (r.stato && r.stato.output ? 'accesa' : 'spenta') + (r.dispositivi.indexOf('striscia') >= 0 ? ' e striscia LED' : ' (manca la striscia: imposta il suo IP in 💡 Luci → ⚙ e riprova dal Wi-Fi di casa)') : '☁️ Chiave salvata, ma manca la caldaia: riprova dal Wi-Fi di casa');
       }).catch(function (e) { btn.disabled = false; toast(e.message); });
     };
     if (!foglio.open) foglio.showModal();

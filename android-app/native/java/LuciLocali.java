@@ -326,7 +326,7 @@ public class LuciLocali {
         boolean nessuna = true;
         for (int i = 0; i < fut.size(); i++) {
             JSONObject r;
-            try { r = fut.get(i).get(12, TimeUnit.SECONDS); } catch (Exception e) { r = normalizza(salvate.getJSONObject(i), false); }
+            try { r = fut.get(i).get(35, TimeUnit.SECONDS); } catch (Exception e) { r = normalizza(salvate.getJSONObject(i), false); }
             if (r.optBoolean("online")) nessuna = false;
             out.put(r);
         }
@@ -341,7 +341,12 @@ public class LuciLocali {
         if (sh != null) {
             try {
                 if (!Shelly.acceso(sh)) { JSONObject o = normalizza(l, true); o.put("acceso", false).put("shelly", "spento"); return o; }
-            } catch (Exception e) { /* Shelly irraggiungibile: provo la luce direttamente */ }
+            } catch (Exception e) {
+                // fuori casa: stato dallo Shelly Cloud tramite lo script; se non va provo la luce direttamente
+                try {
+                    if (ScriptCasa.attivo(c)) return daFuori(l, ScriptCasa.chiama(c, new JSONObject().put("azione", "shelly_cloud_stato").put("disp", "striscia")).getJSONObject("stato").optBoolean("output"));
+                } catch (Exception ignored) { }
+            }
         }
         return leggiTuya(c, l, salvaDps);
     }
@@ -386,6 +391,25 @@ public class LuciLocali {
         } catch (Exception e) { return null; }
     }
 
+    /** Luce vista da fuori casa (Shelly Cloud): si può solo accendere e spegnere. */
+    static JSONObject daFuori(JSONObject l, boolean on) throws Exception {
+        return normalizza(l, true).put("acceso", on).put("cloud", true)
+            .put("ha", new JSONObject().put("interruttore", true).put("luminosita", false).put("temperatura", false).put("colore", false));
+    }
+
+    /** Accende o spegne la striscia da fuori casa: script del foglio → Shelly Cloud → Shelly. */
+    static JSONObject comandoCloud(Context c, String id, JSONObject l, boolean on, Exception locale) throws Exception {
+        if (!ScriptCasa.attivo(c)) { if (on) return comandoTuya(c, id, new JSONObject().put("acceso", true)); throw locale; }
+        try {
+            ScriptCasa.chiama(c, new JSONObject().put("azione", "shelly_cloud").put("disp", "striscia").put("on", on));
+            return daFuori(l, on);
+        } catch (Exception e) {
+            // in casa con il solo Shelly fuori rete: per accendere provo la striscia direttamente
+            if (on) try { return comandoTuya(c, id, new JSONObject().put("acceso", true)); } catch (Exception ignored) { }
+            throw e;
+        }
+    }
+
     /** Comando: { acceso | luminosita (%) | temperatura (%) | colore {h, s} }. Restituisce la luce aggiornata. */
     public static JSONObject comando(Context c, String id, JSONObject cmd) throws Exception {
         JSONObject l0 = trova(c, id);
@@ -394,12 +418,17 @@ public class LuciLocali {
         if (sh != null) {
             if (cmd.has("acceso") && !cmd.optBoolean("acceso") && cmd.length() == 1) {
                 // spegnere: tolgo la corrente come fanno i deviatori (la striscia resta "accesa" e ripartirà com'era)
-                Shelly.imposta(sh, false);
+                try { Shelly.imposta(sh, false); }
+                catch (Exception e) { return comandoCloud(c, id, l0, false, e); }
                 JSONObject o = normalizza(l0, true); o.put("acceso", false).put("shelly", "spento");
                 return o;
             }
             boolean eraSpento = false;
-            try { eraSpento = !Shelly.acceso(sh); } catch (Exception ignored) { }
+            try { eraSpento = !Shelly.acceso(sh); }
+            catch (Exception e) {
+                // solo il semplice "accendi" passa dal cloud: colori, luminosità e alba della sveglia restano sul Wi-Fi di casa
+                if (cmd.length() == 1 && cmd.optBoolean("acceso", false)) return comandoCloud(c, id, l0, true, e);
+            }
             if (eraSpento) {
                 Shelly.imposta(sh, true);
                 // la striscia si riaccende com'era; se chiedevo solo "accendi" ho finito, altrimenti aspetto che torni sul Wi-Fi
