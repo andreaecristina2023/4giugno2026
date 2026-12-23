@@ -752,3 +752,59 @@ dialog.foglio:has(#form-modi) #form-modi { min-height: 100%; box-sizing: border-
 .ore-barra { flex: 1; height: 100%; display: flex; align-items: flex-end; }
 .ore-barra i { display: block; width: 100%; min-height: 1px; background: var(--sangiovese, #7a1f3d); border-radius: 2px 2px 0 0; opacity: .75; }
 .ore-barra.oggi i { opacity: 1; }
+
+/* ---------- rifiniture: spazi, allineamenti e tasti (dic 2026) ---------- */
+/* testata: titolo e stato sulla prima riga, sottotitolo a tutta larghezza sotto */
+.testata { flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.testata .sotto { flex: 0 0 100%; margin-top: 0; }
+.testata h1 { flex: 1 1 0; min-width: 0; }
+.sync { min-height: 38px; }
+.wallet-griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+h2 small { display: inline-block; }
+/* righe degli elenchi: la barra colorata arriva da bordo a bordo */
+.riga > .barra { margin: -12px 0; border-radius: 0; }
+/* schede a pillola: quattro voci stanno senza tagli */
+@media (max-width: 440px) { .schede { gap: 2px; } .schede button { padding: 9px 8px; font-size: 14px; } }
+/* gruppi di campi senza <label>: stesso aspetto degli altri campi */
+div.campo { display: grid; gap: 8px; min-width: 0; }
+div.campo > span:first-child, span.campo { font-weight: 700; font-size: 15px; }
+div.campo > .aiuto { color: var(--muschio); font-size: 14px; }
+div.campo > .azioni, div.campo > .posizione-azioni { margin-top: 0; }
+label.campo { grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; }
+label.campo > input, label.campo > select, label.campo > textarea { min-width: 0; max-width: 100%; }
+.due > label.campo { align-content: end; }
+/* testi e titoletti nei moduli: lo spazio lo dà già la griglia */
+.campi > p, .campi > h3, .campi > h2, .campi > .azioni { margin-top: 0; margin-bottom: 0; }
+.campi > h3 { margin-top: 10px; font-size: 19px; padding-right: 0; }
+.sezione > :last-child { margin-bottom: 0; }
+.sezione > .doc-avvolto > .sotto-card, .sezione > .doc-avvolto > .doc-riga { padding-left: 0; }
+/* tasti */
+.scelta-tipi button { justify-content: flex-start; line-height: 1.2; padding: 8px 14px; }
+.tipi.due-tasti button { min-width: 48px; min-height: 44px; padding: 8px 10px; }
+.foglio-x-zona ~ form > .azioni:last-child, #form-modi > .azioni:last-child { margin-top: 16px; }
+.btn.aggiungi-sotto { margin: 0 8px 8px 0; }
+.sc-togli { align-self: start; justify-self: start; min-height: 32px; padding: 4px 0; }
+.sc-sveglia, .sc-chiama, .sc-mappa { justify-self: start; min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; }
+.sc-mappa { top: 6px; }
+.lista-spesa .spunta { width: 36px; height: 36px; }
+.lista-spesa .togli { width: 40px; height: 40px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--muschio); font-size: 16px; cursor: pointer; }
+.lista-spesa .spesa-riga { padding: 6px 0; border-bottom-color: var(--confine); }
+.lista-spesa .spesa-riga:last-child { border-bottom: 0; }
+/* settimane del mese su una riga sola */
+.riga-reg > .testo-muto:first-child { flex: 0 0 100%; }
+/* wallet: le due colonne restano dentro la pagina */
+.carta-wallet { min-width: 0; }
+.carta-wallet > * { max-width: 100%; }
+/* luci: colori pronti su una riga */
+.luce-preset { flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
+.luce-preset button { flex: 0 1 32px; width: auto; min-width: 0; height: auto; aspect-ratio: 1; padding: 0; }
+/* riscaldamento: nome sopra, tasti sotto a tutta larghezza */
+.rotazione-rapida.riscaldamento { grid-template-columns: minmax(0, 1fr); }
+/* termostato */
+#form-termo .due, #form-termo .campo-tris { margin: 12px 0; }
+/* ciò che è nascosto resta nascosto, anche se è un tasto */
+[hidden] { display: none !important; }
+dialog.foglio:focus, dialog.foglio:focus-visible { outline: none; }
+h2 small:not(:empty) { margin-left: 0; padding-left: 6px; }
+.carta-wallet { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 380px) { .testata h1 { font-size: 27px; } }

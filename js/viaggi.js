@@ -67,7 +67,7 @@ var Viaggi = (function () {
   function allega(item, ctx, files, salva, opz) {
     files = Array.prototype.slice.call(files || []);
     if (!files.length) return Promise.resolve();
-    if (!Store.configurato()) { ui.toast('Per gli allegati serve il collegamento al foglio (Altro)'); return Promise.resolve(); }
+    if (!Store.configurato()) { ui.toast('Per gli allegati serve il collegamento al foglio (Impostazioni)'); return Promise.resolve(); }
     var troppo = files.filter(function (f) { return f.size > MAX_MB * 1048576; });
     if (troppo.length) { ui.toast('File troppo grande (massimo ' + MAX_MB + ' MB): ' + troppo[0].name); files = files.filter(function (f) { return troppo.indexOf(f) < 0; }); }
     ui.toast('Carico ' + (files.length === 1 ? 'l\'allegato' : files.length + ' allegati') + '…');

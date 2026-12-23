@@ -193,10 +193,10 @@
     var lab = { ok: 'Sincronizzato', 'in corso': 'Sincronizzo…', errore: 'Non sincronizzato', locale: 'Solo su questo telefono', idle: 'Collegato' }[s] || s;
     var pend = Store.pendenti();
     if (s === 'errore' && pend) lab = pend + ' modifiche in attesa';
-    return '<header class="testata"><div><h1>' + esc(titolo) + '</h1>' + (sotto ? '<div class="sotto">' + esc(sotto) + '</div>' : '') + '</div>' +
+    return '<header class="testata"><h1>' + esc(titolo) + '</h1>' +
       '<span class="testata-destra"><button class="sync" type="button" data-s="' + esc(s) + '" data-azione="sync" title="' + esc(st.errore || '') + '">' + esc(lab) + '</button>' +
       (Native.isApp ? tastoModi() : '') +
-      (rotta() !== 'altro' && !Native.isApp ? '<a class="ingranaggio" href="#altro" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>' : '') + '</span></header>';
+      (rotta() !== 'altro' && !Native.isApp ? '<a class="ingranaggio" href="#altro" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>' : '') + '</span>' + (sotto ? '<div class="sotto">' + esc(sotto) + '</div>' : '') + '</header>';
   }
 
   // ---------- OGGI ----------
@@ -236,7 +236,7 @@
     var arr = C.arretrati(voci(), oggi, 120);
     if (arr.length) {
       var tot = arr.reduce(function (s, x) { return s + (+x.item.importo || 0); }, 0);
-      h += '<button class="avviso-scaduti" type="button" data-vai="conti" data-filtro="scaduti"><b>' + arr.length + '</b><span>' + (arr.length === 1 ? 'voce scaduta' : 'voci scadute') + ' da sistemare' + (tot ? ' · ' + C.euro(tot) : '') + '</span></button>';
+      h += '<button class="avviso-scaduti" type="button" data-vai="conti" data-filtro="scaduti"><b>' + arr.length + '</b><span>' + (arr.length === 1 ? 'voce scaduta' : 'voci scadute') + ' da sistemare' + (tot ? ' · ' + C.euro(tot).replace(/\s/g, '\u00a0') : '') + '</span></button>';
     }
 
     var lista = C.agenda(voci(), cfg, oggi, C.addGiorni(oggi, 7), oggi).filter(function (x) { return x.tipo !== 'rifiuti' || x.data > oggi; });
@@ -798,7 +798,7 @@
     function docRiga(d) {
       var pf = (d.allegati || []).filter(function (a) { return /^image\//.test(a.mime || ''); })[0];
       return '<div class="doc-avvolto">' + '<button type="button" class="sotto-card doc-riga' + (pf ? ' con-foto' : '') + '" data-doc-modifica="' + esc(d.id) + '">' + (pf ? '<img class="doc-miniatura" data-anteprima="' + esc(pf.id) + '" data-mime="' + esc(pf.mime) + '" alt="" src="">' : '') + '<span class="sc-titolo">' + esc(d.tipo || 'Documento') + (d.numero ? ' · ' + esc(d.numero) : '') + (d.allegati && d.allegati.length ? ' · 🖼 ' + d.allegati.length : '') + '</span>' +
-        (d.scadenza ? '<span class="sc-riga">Scade ' + esc(d.scadenza) + (d.rilasciatoDa ? ' · ' + esc(d.rilasciatoDa) : '') + '</span>' : (d.rilasciatoDa ? '<span class="sc-riga">' + esc(d.rilasciatoDa) + '</span>' : '')) + '</button>' + Viaggi.bottoneCondividi(d.allegati) + '</div>';
+        (d.scadenza ? '<span class="sc-riga">Scade ' + esc(C.dataBreve(d.scadenza) + ' ' + d.scadenza.slice(0, 4)) + (d.rilasciatoDa ? ' · ' + esc(d.rilasciatoDa) : '') + '</span>' : (d.rilasciatoDa ? '<span class="sc-riga">' + esc(d.rilasciatoDa) + '</span>' : '')) + '</button>' + Viaggi.bottoneCondividi(d.allegati) + '</div>';
     }
   function filePersonali() { var l = (Store.settings().anagrafica || {}).file; return Array.isArray(l) ? l : []; }
   function fileRiga(x) {
@@ -1238,7 +1238,7 @@
 
   function vistaAltro() {
     var conf = Store.conf(), st = Store.stato(), s = Store.settings();
-    var h = testata('Altro', 'Impostazioni e app');
+    var h = testata('Impostazioni', 'Casa, telefoni e dati personali');
     h += '<h2>Aggiornamento app</h2><div class="sezione"><p class="testo-muto" style="margin:0 0 10px">Scarica l\'APK più recente, installalo sopra quella attuale e poi eliminalo dalla cartella Download.</p>' +
       '<a class="btn" href="https://github.com/andreaecristina2023/4giugno2026/releases/download/app/Casa.apk" download="Casa.apk" target="_blank" rel="noopener">⬇ Scarica l\'APK</a></div>';
     h += '<h2>Chi sta usando questo telefono</h2><div class="schede" role="group" aria-label="Persona">' + s.persone.map(function (p) { return '<button type="button" data-chi="' + esc(p) + '" aria-pressed="' + (conf.chi === p) + '">' + esc(p) + '</button>'; }).join('') + '</div>';
@@ -1552,8 +1552,13 @@
         (l.ha.temperatura ? '<button type="button" class="preset-bianco" data-luce-bianco="' + esc(l.id) + '" aria-label="Bianco"' + (l.online ? '' : ' disabled') + '>B</button>' : '') + '</div>' : '') +
       '</div>';
   }
+  function quanteAccese(l) {
+    var n = l.filter(function (x) { return x.acceso; }).length;
+    if (l.length === 1) return n ? 'Accesa' : 'Spenta';
+    return n + (n === 1 ? ' accesa su ' : ' accese su ') + l.length;
+  }
   function vistaLuci() {
-    var d = luci.dati, h = testata('Luci', d && d.configurato ? (d.luci || []).filter(function (l) { return l.acceso; }).length + ' accese su ' + (d.luci || []).length + (d.locale ? ((d.luci || []).some(function (l) { return l.cloud; }) ? ' · da fuori casa' : ' · Wi-Fi di casa') : '') : 'Tuya / Smart Life');
+    var d = luci.dati, h = testata('Luci', d && d.configurato ? quanteAccese(d.luci || []) + (d.locale ? ((d.luci || []).some(function (l) { return l.cloud; }) ? ' · da fuori casa' : ' · Wi-Fi di casa') : '') : 'Tuya / Smart Life');
     h += '<div class="azioni luci-azioni"><button type="button" class="btn secondario piccolo" data-luci-aggiorna>↻ Aggiorna</button><button type="button" class="btn secondario piccolo" data-luci-imposta>⚙ Collegamento Tuya</button></div>';
     if (luci.carico && !d) h += '<div class="vuoto">Cerco le luci…</div>';
     else if (luci.errore) h += '<div class="vuoto">' + esc(luci.errore) + (/Aggiorna lo script/.test(luci.errore) ? '<br><span class="testo-muto">Serve la nuova versione di Casa.gs (README → «Aggiornare lo script»).</span>' : '') + '</div>';
@@ -1594,7 +1599,7 @@
       '<div class="azioni">' + (Native.isApp ? '<button class="btn' + (Store.configurato() ? ' secondario' : '') + '" type="button" data-leggi-locali>📶 Leggi le luci con le chiavi</button>' : '') +
         '<button class="btn' + (Native.isApp ? ' secondario' : '') + '" type="submit">Salva nello script</button><button class="btn secondario" type="button" data-chiudi>Annulla</button>' + (d.configurato && !d.locale ? '<button class="btn pericolo" type="button" data-scollega-tuya style="margin-left:auto">Scollega</button>' : '') + '</div>' +
       (luci.locale ? '<div class="azioni"><button class="btn secondario" type="button" data-cerca-locali>🔎 Cerca di nuovo sul Wi-Fi</button><button class="btn pericolo" type="button" data-togli-locali>Togli la modalità Wi-Fi</button></div>' +
-        '<h3>⚡ Interruttore Shelly (alimentazione)</h3><p class="testo-muto">Se la striscia è alimentata da uno Shelly comandato dai deviatori: «spegni» toglie la corrente con lo Shelly, «accendi» la ridà e la striscia riparte com\'era.</p>' +
+        '<h3>⚡ Interruttore Shelly (alimentazione)</h3><p class="testo-muto">Se la striscia è alimentata da uno Shelly comandato dai deviatori: «spegni» toglie la corrente con lo Shelly, «accendi» la ridà e la striscia riparte com\'era. Basta impostarlo su un telefono: l\'altro lo prende da solo.</p>' +
         '<label class="campo">Indirizzo IP dello Shelly<input type="text" name="ship" inputmode="decimal" placeholder="es. 192.168.1.253"></label>' +
         ((d.luci || []).length > 1 ? '<label class="campo">Luce alimentata<select name="shluce">' + d.luci.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.nome) + '</option>'; }).join('') + '</select></label>' : '') +
         '<div class="azioni"><button class="btn secondario" type="button" data-shelly-salva>Salva e prova</button><button class="btn secondario" type="button" data-shelly-togli>Togli</button></div>' : '') + '</div></form>';
@@ -1621,10 +1626,10 @@
     if (shs) shs.onclick = function () {
       var ip = f.ship.value.trim(); if (!ip) { toast('Scrivi l\'indirizzo dello Shelly'); return; }
       var luce = f.shluce ? f.shluce.value : ((d.luci || [])[0] || {}).id || '';
-      Native.luci.locale.shelly(ip, luce).then(function (r) { toast('⚡ Shelly collegato (ora ' + (r.acceso ? 'acceso' : 'spento') + ')'); foglio.close(); caricaLuci(true); }).catch(function (e) { toast(e.message || 'Shelly non raggiungibile'); });
+      Native.luci.locale.shelly(ip, luce).then(function (r) { condividiShelly(ip, luce); toast('⚡ Shelly collegato (ora ' + (r.acceso ? 'acceso' : 'spento') + ')'); foglio.close(); caricaLuci(true); }).catch(function (e) { toast(e.message || 'Shelly non raggiungibile'); });
     };
     var sht = $('[data-shelly-togli]', f);
-    if (sht) sht.onclick = function () { Native.luci.locale.shelly('', '').then(function () { toast('Shelly tolto'); }); };
+    if (sht) sht.onclick = function () { Native.luci.locale.shelly('', '').then(function () { condividiShelly('', ''); toast('Shelly tolto'); }); };
     var tl = $('[data-togli-locali]', f);
     if (tl) tl.onclick = function () { if (!confirm('Togliere le luci in modalità Wi-Fi da questo telefono?')) return; Native.luci.locale.togli().then(function () { luci.locale = false; luci.dati = null; foglio.close(); toast('Modalità Wi-Fi tolta'); caricaLuci(true); }); };
     var sc = $('[data-scollega-tuya]', f);
@@ -1634,7 +1639,7 @@
       var req = { regione: f.regione.value };
       if (f.id.value.trim()) req.id = f.id.value.trim();
       if (f.secret.value.trim()) req.secret = f.secret.value.trim();
-      if (!Store.configurato()) { toast('Per lo script collega prima il foglio di casa (Altro)'); return; }
+      if (!Store.configurato()) { toast('Per lo script collega prima il foglio di casa (Impostazioni)'); return; }
       if ((!d.configurato || d.locale) && (!req.id || !req.secret)) { toast('Servono Access ID e Access Secret'); return; }
       toast('Provo le chiavi…');
       Store.chiama('tuya_imposta', req).then(function () {
@@ -1778,7 +1783,7 @@
   function disegna() {
     var r = rotta(), y = window.scrollY;
     VISTE[r]();
-    $('#fab').style.display = (r === 'altro' || r === 'album' || r === 'viaggio' || r === 'luci' || r === 'tv') ? 'none' : '';
+    $('#fab').style.display = (r === 'altro' || r === 'lista' || r === 'album' || r === 'viaggio' || r === 'luci' || r === 'tv') ? 'none' : '';
     var rNav = r === 'viaggio' ? 'viaggi' : r;
     document.querySelectorAll('nav.barra-nav a').forEach(function (a) { if (a.dataset.r === rNav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, y);
@@ -1808,6 +1813,7 @@
   vista.addEventListener('pointerdown', function (e) { if (e.target.closest('[data-sugg-spesa]')) e.preventDefault(); });
   vista.addEventListener('click', function (e) { var b = e.target.closest('[data-sugg-spesa]'); if (b) aggiungiSpesa(b.dataset.suggSpesa); });
   Store.on(aggiornaPallino); aggiornaPallino();
+  Store.on(allineaShelly);
 
   Album.init({ esc: esc, toast: toast, foglio: foglio, ridisegna: function () { if (rotta() === 'album' && !foglio.open) disegna(); } });
   Viaggi.init({ esc: esc, toast: toast, foglio: foglio, programmaSveglie: function () { return programmaSveglieTurno(true); } });
@@ -1874,6 +1880,9 @@
   HTMLDialogElement.prototype.showModal = function () {
     var d = this, r = mostraOrig.apply(d, arguments);
     if (d.classList.contains('foglio')) {
+      // aprendo una scheda la tastiera non deve coprirla: il campo resta attivo solo se è il primo da scrivere (titolo o nome vuoto)
+      var a = document.activeElement;
+      if (a && d.contains(a) && !(/^(titolo|nome)$/.test(a.name || '') && !a.value)) { d.tabIndex = -1; d.focus({ preventScroll: true }); }
       metteX(d);
       if (!d._osservaX) { d._osservaX = new MutationObserver(function () { if (d.open) metteX(d); }); d._osservaX.observe(d, { childList: true, attributes: true, attributeFilter: ['class'] }); }
     }
@@ -2135,7 +2144,6 @@
       { id: 'notte', nome: 'Notte', icona: '🌙', suoneria: 'suona', dnd: 'priorita', rotazione: 'bloccata', volumi: v({ media: 0, sveglia: 80 }) },
       { id: 'silenzioso', nome: 'Silenzioso', icona: '🔕', suoneria: 'silenzio', dnd: 'off', rotazione: '', volumi: v({ media: 0 }) },
       { id: 'musica', nome: 'Solo musica', icona: '🎵', suoneria: 'silenzio', dnd: 'off', rotazione: '', volumi: v({ media: 80 }) },
-      { id: 'nondisturbare', nome: 'Non disturbare', icona: '⛔', suoneria: '', dnd: 'priorita', rotazione: '', volumi: v({}) },
       // Non disturbare di Android con le eccezioni scelte nelle impostazioni del telefono (preferiti, chiamate ripetute, sveglie)
       { id: 'nondisturbare', nome: 'Non disturbare', icona: '⛔', suoneria: '', dnd: 'priorita', rotazione: '', volumi: v({}) }
     ];
@@ -2147,6 +2155,8 @@
   function modi() {
     var m = leggiLocale('aec.modi', null);
     if (!Array.isArray(m) || !m.length) return modiPredefiniti();
+    // «Non disturbare» era finito due volte tra i modi iniziali: tengo il primo di ogni id
+    m = m.filter(function (x, i) { return x && m.map(function (y) { return y && y.id; }).indexOf(x.id) === i; });
     var noti = leggiLocale('aec.modiNoti', MODI_ORIGINALI), aggiunti = false;
     modiPredefiniti().forEach(function (d) {
       if (noti.indexOf(d.id) >= 0) return;
@@ -2196,6 +2206,30 @@
       if (!Store.configurato()) throw e;
       return Store.chiama('shelly_cloud', { disp: 'caldaia', on: sec > 0, sec: sec }).then(dalCloud());
     }).then(salvaStatoRisc).then(testoRisc);
+  }
+  // Shelly della striscia: l'indirizzo si scrive su un telefono solo. Sta nelle impostazioni condivise e l'altro lo prende da lì;
+  // il codice per il comando da fuori casa lo legge A&C da sola, appena un telefono è sul Wi-Fi di casa.
+  var shellyAllineo = false, shellyCloudOk = false, shellyCloudProva = 0;
+  function condividiShelly(ip, luce) { shellyCloudOk = false; shellyCloudProva = 0; if (Store.configurato()) Store.setSettings({ shellyLuce: { ip: ip || '', luce: luce || '' } }); }
+  function allineaShelly() {
+    if (!Native.isApp || !Store.configurato() || shellyAllineo || Store.stato().sync !== 'ok') return;
+    shellyAllineo = true;
+    Native.luci.locale.shellyStato().then(function (mio) {
+      var com = Store.settings().shellyLuce;
+      if (!com) { if (mio.ip) condividiShelly(mio.ip, mio.luce); return mio; }
+      if ((com.ip || '') === (mio.ip || '') && (com.luce || '') === (mio.luce || '')) return com;
+      return Native.luci.locale.shellySalva(com).then(function () { return com; });
+    }).then(function (sh) {
+      if (!sh || !sh.ip || shellyCloudOk || Date.now() - shellyCloudProva < 10 * 60000) return;
+      shellyCloudProva = Date.now();
+      return Store.chiama('shelly_cloud_info').then(function (r) {
+        if (!r.collegato) return;
+        if (r.dispositivi.indexOf('striscia') >= 0) { shellyCloudOk = true; return; }
+        return macShelly(sh.ip).then(function (mac) {
+          if (mac) return Store.chiama('shelly_cloud_imposta', { ids: { striscia: mac } }).then(function () { shellyCloudOk = true; });
+        });
+      });
+    }).catch(function () {}).then(function () { shellyAllineo = false; });
   }
   function macShelly(ip) {
     if (!ip || !Native.isApp) return Promise.resolve('');
@@ -2266,7 +2300,7 @@
   var ORE_BARRA = '<div class="termo-ore"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>';
   var GIORNI_TERMO = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
   function apriTermostato() {
-    if (!Store.configurato()) { toast('Collega prima il foglio di casa (Altro)'); return; }
+    if (!Store.configurato()) { toast('Collega prima il foglio di casa (Impostazioni)'); return; }
     foglio.classList.remove('visore');
     // cronotermostato settimanale: prog[0] = lunedì … prog[6] = domenica; g = giorno che si sta modificando
     var T = null, prog = [[], [], [], [], [], [], []], g = (new Date().getDay() + 6) % 7;
@@ -2493,7 +2527,7 @@
     if (!foglio.open) foglio.showModal();
   }
   function impostaShellyCloud() {
-    if (!Store.configurato()) { toast('Collega prima il foglio di casa (Altro)'); return; }
+    if (!Store.configurato()) { toast('Collega prima il foglio di casa (Impostazioni)'); return; }
     foglio.classList.remove('visore');
     foglio.innerHTML = '<form method="dialog" id="form-shcloud"><div class="maniglia"></div><h3 id="foglio-titolo">☁️ Shelly da fuori casa</h3><div class="campi">' +
       '<p class="testo-muto" id="shc-stato">Controllo…</p>' +
@@ -2952,7 +2986,7 @@
 
   // Spotify tramite il servizio online (Web API) e lo script del foglio: funziona a telefono bloccato e può suonare anche su Alexa
   function collegaSpotify() {
-    if (!Store.configurato()) { toast('Serve il foglio di casa collegato (Altro)'); return; }
+    if (!Store.configurato()) { toast('Serve il foglio di casa collegato (Impostazioni)'); return; }
     var redirect = Store.conf().url;
     foglio.classList.remove('visore');
     foglio.innerHTML = '<form method="dialog" id="form-spotify"><div class="maniglia"></div><h3 id="foglio-titolo">🟢 Collega Spotify</h3><div class="campi">' +

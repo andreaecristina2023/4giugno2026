@@ -138,7 +138,7 @@ var Album = (function () {
   function carica(files) {
     files = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name); });
     if (!files.length) return;
-    if (!Store.configurato()) { ui.toast('Per l\'album serve il collegamento al foglio (sezione Altro)'); return; }
+    if (!Store.configurato()) { ui.toast('Per l\'album serve il collegamento al foglio (Impostazioni)'); return; }
     stato.totale += files.length;
     ui.ridisegna();
     return files.reduce(function (p, file) {

@@ -251,6 +251,8 @@ var Native = (function () {
       comando: function (id, cmd) { return AudioPl.luciLocaliComando({ id: id, cmd: cmd }); },
       togli: function () { return AudioPl.luciLocaliTogli(); },
       shelly: function (ip, luce) { return AudioPl.shellyImposta({ ip: ip || '', luce: luce || '' }); },
+      // indirizzo arrivato dall'altro telefono: lo salvo senza provarlo (potrei essere fuori casa)
+      shellySalva: function (o) { return Prefs ? Prefs.set({ key: 'shelly', value: JSON.stringify(o && o.ip ? { ip: o.ip, luce: o.luce || '' } : {}) }).catch(function () {}) : Promise.resolve(); },
       rpc: function (ip, metodo) { return AudioPl.shellyRpc({ ip: ip, metodo: metodo }); },
       shellyStato: function () { return AudioPl && AudioPl.shellyStato ? AudioPl.shellyStato().catch(function () { return {}; }) : Promise.resolve({}); }
     }

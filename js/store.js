@@ -162,7 +162,7 @@ var Store = (function () {
 
   // chiamata generica allo script (album foto)
   function chiama(azione, dati) {
-    if (!configurato()) return Promise.reject(new Error('Collega prima il foglio di casa (sezione Altro)'));
+    if (!configurato()) return Promise.reject(new Error('Collega prima il foglio di casa (Impostazioni)'));
     var body = Object.assign({ chiave: conf.chiave, azione: azione, chi: conf.chi }, dati || {});
     return fetch(conf.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
       .then(function (r) { if (!r.ok) throw new Error('Risposta ' + r.status + ' dallo script'); return r.json(); })
