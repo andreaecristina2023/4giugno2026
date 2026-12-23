@@ -168,6 +168,14 @@ var Native = (function () {
     turnoAuto: function (conf) { return AudioPl ? AudioPl.turnoAuto(conf) : soloApp(); },
     // sveglie che seguono il turnario: { attive, eventi: [ { t: ms, nome } ] }
     sveglieTurno: function (conf) { return AudioPl ? AudioPl.sveglieTurno(conf) : soloApp(); },
+    // ore cambiate dal widget solo per una volta { "ms originale": ms nuovo (0 = non suona) } e sveglie create da lì
+    cambiSveglie: function () {
+      if (!Prefs) return Promise.resolve({ cambi: {}, extra: [] });
+      return Promise.all([Prefs.get({ key: 'svegliaCambi' }), Prefs.get({ key: 'sveglieWidget' })])
+        .then(function (r) { return { cambi: JSON.parse(r[0].value || '{}'), extra: JSON.parse(r[1].value || '[]') }; })
+        .catch(function () { return { cambi: {}, extra: [] }; });
+    },
+    salvaCambiSveglie: function (cambi) { return Prefs ? Prefs.set({ key: 'svegliaCambi', value: JSON.stringify(cambi) }) : Promise.resolve(); },
     // indirizzo e chiave dello script per il widget (comandi da fuori casa)
     salvaScript: function (o) { return Prefs ? Prefs.set({ key: 'scriptCasa', value: JSON.stringify(o || {}) }).catch(function () {}) : Promise.resolve(); },
     // luminosità dello schermo al massimo mentre si mostra un codice a barre

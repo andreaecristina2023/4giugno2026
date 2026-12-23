@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 /**
  * Widget unico "A&C Comandi": il modo attivo (un tocco apre l'elenco a comparsa dei modi), poi 3 colonne su 2 righe:
- * rotazione schermo, sveglie (elenco dell'orologio), luce (accendi/spegni) / VPN e DNS privato (solo Andrea), colori luci (LuciPopup).
+ * rotazione schermo, sveglie (prossima sveglia, evidenziata se è domani o oggi: SvegliaPopup), luce (accendi/spegni) / VPN e DNS privato (solo Andrea), colori luci (LuciPopup).
  * I modi arrivano dall'app in SharedPreferences "CapacitorStorage", chiave "comandi":
  * { modi: [ {id, nome, icona, suoneria, dnd, rotazione, volumi} ], andrea: true, dnsHost: "dns.example.it" }
  */
@@ -47,6 +47,14 @@ public class ComandiWidget extends AppWidgetProvider {
         i.putExtra("cmd", cmd);
         if (id != null) i.putExtra("id", id);
         return PendingIntent.getBroadcast(c, 100 + codice, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Ridisegna poco dopo mezzanotte (senza svegliare il telefono: al primo sblocco). */
+    static void aMezzanotte(Context c) {
+        java.util.Calendar d = java.util.Calendar.getInstance();
+        d.add(java.util.Calendar.DAY_OF_YEAR, 1);
+        d.set(java.util.Calendar.HOUR_OF_DAY, 0); d.set(java.util.Calendar.MINUTE, 0); d.set(java.util.Calendar.SECOND, 5);
+        ((android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).set(android.app.AlarmManager.RTC, d.getTimeInMillis(), comando(c, 19, "ridisegna", null));
     }
 
     /** Il modo segnato come attivo vale solo se suoneria e Non disturbare non sono stati cambiati a mano. */
@@ -87,7 +95,15 @@ public class ComandiWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.c_rot_t, auto ? "Auto" : "Bloccata");
         v.setOnClickPendingIntent(R.id.c_rot, comando(c, 10, "rotazione", null));
 
-        v.setOnClickPendingIntent(R.id.c_sveglie, PendingIntent.getActivity(c, 113, ComandiTelefono.intentElencoSveglie(), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // ⏰ prossima sveglia (di A&C o dell'Orologio): colorata se suona domani o più tardi oggi, il tocco ne cambia l'ora
+        SvegliaTurno.Prossima sv = SvegliaTurno.prossima(c);
+        String gsv = sv == null ? "" : SvegliaTurno.giorno(sv.t);
+        boolean vicina = "oggi".equals(gsv) || "domani".equals(gsv);
+        v.setTextViewText(R.id.c_sveglie_t, sv == null ? "Sveglie" : vicina ? gsv.substring(0, 1).toUpperCase(java.util.Locale.ITALY) + gsv.substring(1) + " " + SvegliaTurno.hhmm(sv.t) : gsv);
+        v.setInt(R.id.c_sveglie, "setBackgroundResource", vicina ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
+        Intent si = new Intent(c, SvegliaPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        v.setOnClickPendingIntent(R.id.c_sveglie, PendingIntent.getActivity(c, 113, si, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        if (sv != null) aMezzanotte(c); // "Domani" diventa "Oggi"
 
         // luce: tocco = accendi/spegni la prima luce con ★ (o l'ultima scelta nei colori)
         Intent apriApp = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -167,6 +183,7 @@ public class ComandiWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context c, Intent intent) {
         super.onReceive(c, intent);
+        if (android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED.equals(intent.getAction())) { aggiornaTutti(c); return; } // sveglia cambiata, anche nell'Orologio
         if (!AZIONE.equals(intent.getAction())) return;
         String cmd = intent.getStringExtra("cmd");
         if ("tvon".equals(cmd)) {

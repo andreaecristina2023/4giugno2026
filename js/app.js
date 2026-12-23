@@ -3028,7 +3028,24 @@
       if (t.stato === 'diurno' && st.diurno.on) out.push({ t: ms(d, st.diurno.ora), nome: 'Diurno' + (t.orario ? ' ' + t.orario.replace('-', '–') : '') });
       if (t.stato === 'notte' && st.smonto.on) out.push({ t: ms(C.addGiorni(d, 1), st.smonto.ora), nome: 'Smonto (dopo la notte)' });
     }
-    return out.filter(function (e) { return e.t > Date.now(); }).sort(function (a, b) { return a.t - b.t; });
+    // tengo anche quelle appena passate: se dal widget l'ora è stata spostata più avanti devono ancora suonare
+    return out.filter(function (e) { return e.t > Date.now() - 86400000; }).sort(function (a, b) { return a.t - b.t; });
+  }
+  // cambi fatti dal widget (solo per una volta) e sveglie create da lì
+  var cambiSv = { cambi: {}, extra: [] };
+  function leggiCambiSveglie() {
+    if (!Native.isApp) return Promise.resolve();
+    return Native.audio.cambiSveglie().then(function (x) {
+      cambiSv = x;
+      var usate = Viaggi.applicaCambiSveglie(x.cambi);
+      if (!usate.length) return null;
+      usate.forEach(function (k) { delete x.cambi[k]; });
+      return Native.audio.salvaCambiSveglie(x.cambi).then(function () { return programmaSveglieTurno(true); });
+    }).catch(function () { return null; });
+  }
+  function prossimeSveglie() {
+    return eventiSveglieTurno(22).map(function (e) { var t = cambiSv.cambi[e.t]; return { t: t === undefined ? e.t : t, nome: e.nome }; })
+      .concat(cambiSv.extra).filter(function (e) { return e.t > Date.now(); }).sort(function (a, b) { return a.t - b.t; });
   }
   var firmaSveglieTurno = '';
   function programmaSveglieTurno(forza) {
@@ -3146,7 +3163,7 @@
         '<label class="spunta-vol"><input type="checkbox" name="vibra"' + (nuova.vibra ? ' checked' : '') + '> Vibra anche</label>' +
         '<div class="azioni"><button class="btn" type="submit">Imposta la sveglia</button><button class="btn secondario" type="button" data-orologio>Apri l\'Orologio</button></div></div></div>' +
         (isAndrea() ? (function () {
-          var st = sveglieTurno(), tcfg = Store.settings().turni, ok = tcfg && tcfg.attivo && tcfg.turno, prossime = ok ? eventiSveglieTurno(22).slice(0, 3) : [];
+          var st = sveglieTurno(), tcfg = Store.settings().turni, ok = tcfg && tcfg.attivo && tcfg.turno, prossime = ok ? prossimeSveglie().slice(0, 3) : [];
           return '<div class="sezione sveglie-turno"><div class="campi"><b>🚒 Segui il turnario</b>' +
             (ok ? '<span class="aiuto">Suonano in A&amp;C (l\'Orologio non accetta una data precisa), anche con Non disturbare. Non suonano nei giorni con ferie, permesso, malattia, recupero, congedo o salto turno, né nei giorni cambiati a mano.</span>' : '<span class="aiuto">Prima imposta il tuo turno in Calendario → Turni VVF.</span>') +
             '<label class="riga-turno"><input type="checkbox" name="st-diurno"' + (st.diurno.on ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Giorno di <b>diurno</b></span><input type="time" name="st-diurno-ora" value="' + esc(st.diurno.ora) + '"' + (ok ? '' : ' disabled') + '></label>' +
@@ -3327,7 +3344,8 @@
       salvaModi(l); disegna(); toast('Modo salvato'); apriModi();
     };
   }
-  if (Native.isApp) document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { verificaModo(); mandaImportanti(); } });
+  if (Native.isApp) document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { verificaModo(); mandaImportanti(); leggiCambiSveglie(); } });
+  leggiCambiSveglie();
 
   // ---------- avvio ----------
   Native.creaCanale().then(function () { if (Native.isApp) Native.permesso(); });

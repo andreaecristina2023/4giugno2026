@@ -57,6 +57,9 @@ if 'CasaWidget' not in s:
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+            </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_comandi_info" />
         </receiver>
         <receiver android:name=".LuceWidget" android:exported="false" android:label="A&amp;C Luce">
@@ -88,6 +91,8 @@ if 'CasaWidget' not in s:
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name=".LuciPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="Luci" />
+        <activity android:name=".SvegliaPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="Sveglia" />
         <activity android:name=".TvPopup" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="TV" />
         <provider android:name=".CondividiProvider" android:authorities="it.andreaecristina.casa.condividi" android:exported="false" android:grantUriPermissions="true">

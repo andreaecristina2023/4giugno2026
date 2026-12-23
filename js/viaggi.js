@@ -539,6 +539,18 @@ var Viaggi = (function () {
     if (pulito) salvaSveglieVoli(sv);
     return out;
   }
+  // ore cambiate dal widget: le riporto sulle sveglie dei voli; restituisce le chiavi usate
+  function applicaCambiSveglie(cambi) {
+    var sv = sveglieVoli(), usate = [];
+    Object.keys(sv).forEach(function (k) {
+      var o = String(sv[k].t);
+      if (!(o in cambi)) return;
+      if (cambi[o]) sv[k].t = cambi[o]; else delete sv[k];
+      usate.push(o);
+    });
+    if (usate.length) salvaSveglieVoli(sv);
+    return usate;
+  }
   function bottoneSveglia(v, s) {
     var x = sveglieVoli()[v.id + '|' + s.id], esc = ui.esc;
     var testo = x && x.t > Date.now() ? '⏰ ' + C.dataBreve(C.iso(new Date(x.t))) + ' ' + hhmm(new Date(x.t)) : '⏰ Sveglia';
@@ -958,7 +970,7 @@ var Viaggi = (function () {
     disegnaMappa: disegnaMappa,
     htmlElenco: htmlElenco, htmlDettaglio: htmlDettaglio, htmlConcerti: htmlConcerti, htmlArchivio: htmlArchivio,
     bottoneCondividi: bottoneCondividi, apriViaggio: apriViaggio, apriConcerto: apriConcerto, apriAllegato: apriAllegato,
-    click: click, change: change, prossimi: prossimi, intervallo: intervallo, eventiSveglieVoli: eventiSveglieVoli,
+    click: click, change: change, prossimi: prossimi, intervallo: intervallo, eventiSveglieVoli: eventiSveglieVoli, applicaCambiSveglie: applicaCambiSveglie,
     allega: allega, togli: togli, htmlAllegati: htmlAllegati, anteprime: anteprime,
     blobAllegato: blobAllegato, docPersonale: docPersonale, fotoPersonali: fotoPersonali,
     docsPerPersona: docsPerPersona, opzioniDocumenti: opzioniDocumenti, geocodifica: geocodifica,

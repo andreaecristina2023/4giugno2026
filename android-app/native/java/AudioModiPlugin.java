@@ -177,8 +177,7 @@ public class AudioModiPlugin extends Plugin {
             SvegliaTurno.programma(getContext());
             JSObject r = new JSObject();
             android.content.SharedPreferences p = ComandiTelefono.prefs(getContext());
-            boolean attive = call.getBoolean("attive", false);
-            r.put("prossima", attive ? p.getLong("svegliaProssima", 0) : 0);
+            r.put("prossima", p.getLong("svegliaProssima", 0));
             r.put("nome", p.getString("svegliaProssimaNome", ""));
             android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
             r.put("schermoBloccato", android.os.Build.VERSION.SDK_INT < 34 || (nm != null && nm.canUseFullScreenIntent()));
