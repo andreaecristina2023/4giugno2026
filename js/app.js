@@ -2656,6 +2656,80 @@
     if (cp) cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(cmd) : Promise.reject()).then(function () { toast('Comando copiato'); }).catch(function () { window.prompt('Copia il comando:', cmd); }); };
     if (!foglio.open) foglio.showModal();
   }
+  // ❤️ Sempre raggiungibile: chiamate e messaggi delle persone scelte suonano in ogni modo.
+  // Lo fa A&C VPN (accesso alle notifiche: Play Protect lo blocca nelle app installate dal browser); qui si scelgono le persone.
+  function importanti() {
+    return Object.assign({ attivo: true, persone: [{ nomi: 'Cri, Cristina', tel: '' }, { nomi: 'Mamma', tel: '' }] }, leggiLocale('aec.importanti', {}));
+  }
+  // la prima persona, se non ha un numero scritto a mano, usa quello di Cristina nei dati personali
+  function confImportanti() {
+    var c = importanti(), ap = altraPersona();
+    return { attivo: !!c.attivo, persone: c.persone.map(function (p, i) { return { nomi: p.nomi, tel: p.tel || (i === 0 && ap ? ap.tel : '') }; }).filter(function (p) { return p.nomi || p.tel; }) };
+  }
+  function mandaImportanti() {
+    if (!Native.isApp || !isAndrea()) return Promise.resolve();
+    return Native.audio.importantiInvia('importanti', { conf: JSON.stringify(confImportanti()) }).catch(function () {});
+  }
+  function riquadroImportanti() {
+    var c = importanti(), ap = altraPersona();
+    return '<div class="rotazione-rapida importanti"><span><b>❤️ Sempre raggiungibile</b><span class="testo-muto" id="imp-stato">Le loro chiamate e i messaggi suonano in ogni modo</span></span>' +
+      '<span class="tipi due-tasti" role="group" aria-label="Sempre raggiungibile"><button type="button" data-imp="1" style="--c:var(--sangiovese)" aria-pressed="' + !!c.attivo + '">Sì</button><button type="button" data-imp="0" style="--c:var(--sangiovese)" aria-pressed="' + !c.attivo + '">No</button></span>' +
+      c.persone.map(function (p, i) {
+        return '<div class="due"><label class="campo">Nome in rubrica<input type="text" name="imp-nomi-' + i + '" maxlength="80" value="' + esc(p.nomi) + '" placeholder="es. Mamma"></label>' +
+          '<label class="campo">Telefono<input type="tel" name="imp-tel-' + i + '" maxlength="20" value="' + esc(p.tel) + '" placeholder="' + esc(i === 0 && ap ? ap.tel : '333…') + '"></label></div>';
+      }).join('') +
+      '<p class="testo-muto prefisso-nota">Scrivi il nome proprio come sta in rubrica; più nomi con la virgola. I gruppi non contano.</p>' +
+      '<div class="azioni risc-azioni"><button class="btn secondario piccolo" type="button" data-imp-prova="messaggio">💬 Prova</button><button class="btn secondario piccolo" type="button" data-imp-prova="chiamata">📞 Prova</button><button class="btn piccolo" type="button" data-imp-guida hidden>Attiva</button></div></div>';
+  }
+  function collegaImportanti(f) {
+    var box = $('.importanti', f); if (!box) return;
+    var stato = $('#imp-stato', box), guida = $('[data-imp-guida]', box), st = {};
+    function mostra() {
+      Native.audio.importantiStato().then(function (s) {
+        st = s || {};
+        var pronto = st.versione && st.notifiche && st.telefono;
+        guida.hidden = !!pronto;
+        box.querySelectorAll('[data-imp-prova]').forEach(function (b) { b.hidden = !st.versione; });
+        stato.textContent = !importanti().attivo ? 'Spento' : pronto ? 'Attivo: chiamate e messaggi suonano in ogni modo'
+          : !st.versione ? 'Manca la nuova versione di A&C VPN' : !st.notifiche ? 'Manca l\'accesso alle notifiche' : 'Mancano i permessi per le telefonate';
+      });
+    }
+    function salva(patch) {
+      var c = Object.assign(importanti(), patch || {});
+      c.persone = c.persone.map(function (p, i) { return { nomi: f['imp-nomi-' + i].value.trim(), tel: f['imp-tel-' + i].value.trim() }; });
+      scriviLocale('aec.importanti', c); mandaImportanti(); mostra();
+    }
+    box.querySelectorAll('[data-imp]').forEach(function (b) { b.onclick = function () {
+      box.querySelectorAll('[data-imp]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      salva({ attivo: b.dataset.imp === '1' });
+    }; });
+    box.querySelectorAll('input').forEach(function (i) { i.onchange = function () { salva(); }; });
+    box.querySelectorAll('[data-imp-prova]').forEach(function (b) { b.onclick = function () {
+      var t = b.dataset.impProva;
+      Native.audio.importantiInvia('prova_importanti', { tipo: t }).then(function () {
+        if (t === 'chiamata') setTimeout(function () { Native.audio.importantiInvia('ferma_importanti'); }, 5000);
+      }).catch(function (e) { toast(e.message || 'Prova non riuscita'); });
+    }; });
+    guida.onclick = function () { guidaImportanti(st); };
+    mostra();
+  }
+  function guidaImportanti(st) {
+    var c1 = 'adb install -r -g A-C-VPN.apk', c2 = 'adb shell cmd notification allow_listener it.andreaecristina.casa.vpn/it.andreaecristina.casa.vpn.Importanti';
+    foglio.classList.remove('visore');
+    foglio.innerHTML = '<form method="dialog"><div class="maniglia"></div><h3 id="foglio-titolo">❤️ Sempre raggiungibile</h3><div class="campi">' +
+      '<p>Se il telefono è in silenzioso, vibrazione o Non disturbare, <b>A&amp;C VPN</b> fa suonare lo stesso chiamate e messaggi delle persone scelte.</p>' +
+      (st.versione ? '<p>✓ A&amp;C VPN è aggiornata. Aprila e concedi quello che manca:</p><ol class="passi"><li>' + (st.notifiche ? '✓ ' : '') + '<b>Accesso alle notifiche</b>, per i messaggi e le chiamate WhatsApp.</li><li>' + (st.telefono ? '✓ ' : '') + '<b>Telefono e registro chiamate</b>, per le telefonate.</li></ol><div class="azioni"><button class="btn" type="button" data-apri-vpn>Apri A&amp;C VPN</button></div>'
+        : '<ol class="passi"><li>Sul computer scarica <b>A-C-VPN.apk</b> dalla pagina della release e mettilo nella cartella <code>platform-tools</code>, al posto di quello vecchio.</li>' +
+          '<li>Collega il telefono col cavo e scrivi:<br><code>' + c1 + '</code></li><li>Poi:<br><code>' + c2 + '</code></li></ol>' +
+          '<div class="azioni"><button class="btn" type="button" data-copia>Copia i comandi</button><a class="btn secondario" href="' + REPO + '/releases/latest" target="_blank" rel="noopener">Pagina della release</a></div>') +
+      '<p class="testo-muto">Guarda chi scrive o chiama, non il testo dei messaggi, e non salva né invia niente. Con «silenzio totale» di Android il suono potrebbe non passare.</p>' +
+      '<div class="azioni"><button class="btn secondario" type="button" data-indietro>Indietro</button></div></div></form>';
+    $('[data-indietro]', foglio).onclick = apriModi;
+    var av = $('[data-apri-vpn]', foglio); if (av) av.onclick = function () { foglio.close(); Native.audio.importantiApri().catch(function (e) { toast(e.message); }); };
+    var cp = $('[data-copia]', foglio), t = c1 + '\n' + c2;
+    if (cp) cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Comandi copiati'); }).catch(function () { window.prompt('Copia i comandi:', t); }); };
+    if (!foglio.open) foglio.showModal();
+  }
   function permessoMancante(quale) {
     var dnd = quale === 'dnd';
     foglio.classList.remove('visore');
@@ -2694,6 +2768,7 @@
           '<span class="modo-icona" aria-hidden="true">' + esc(m.icona) + '</span><span><span class="titolo">' + esc(m.nome) + '</span><span class="meta">' + esc(descriviModo(m)) + '</span></span></button>' +
           '<button type="button" class="btn icona" data-modifica-modo="' + esc(m.id) + '" aria-label="Modifica ' + esc(m.nome) + '">✎</button></li>';
       }).join('') + '</ul>' +
+      (Native.isApp && isAndrea() ? riquadroImportanti() : '') +
       (isAndrea() ? (function () {
         var ta = turnoAuto(), opz = function (sel, extra) { return extra + lista.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.icona + ' ' + m.nome) + '</option>'; }).join(''); };
         return '<div class="rotazione-rapida turno-auto"><span><b>🚒 Modo automatico nei turni</b><span class="testo-muto">' + esc(testoProssimoTurno()) + '</span></span>' +
@@ -2736,6 +2811,7 @@
       f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.schedaTab === nome)); b.setAttribute('aria-selected', String(b.dataset.schedaTab === nome)); });
     }
     f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.onclick = function () { scheda(b.dataset.schedaTab); }; });
+    collegaImportanti(f);
     // 🎧 Ascolta insieme (Spotify di entrambi, collegati allo script)
     var insBox = $('#ins-tasti', f);
     if (insBox) {
@@ -3251,7 +3327,7 @@
       salvaModi(l); disegna(); toast('Modo salvato'); apriModi();
     };
   }
-  if (Native.isApp) document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') verificaModo(); });
+  if (Native.isApp) document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { verificaModo(); mandaImportanti(); } });
 
   // ---------- avvio ----------
   Native.creaCanale().then(function () { if (Native.isApp) Native.permesso(); });
@@ -3264,6 +3340,7 @@
   disegna();
   verificaModo();
   datiWidgetComandi();
+  mandaImportanti();
   // aperta da un widget su una pagina precisa (es. telecomando TV)
   if (Native.isApp) Native.audio.prendiRotta().then(function (r) { if (r && r.rotta) location.hash = '#' + r.rotta; }).catch(function () {});
   Store.sync();

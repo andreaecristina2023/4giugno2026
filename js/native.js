@@ -193,6 +193,9 @@ var Native = (function () {
     scegliBrano: function () { return AudioPl ? AudioPl.scegliBrano() : soloApp(); },
     permessoSchermoSveglia: function () { return AudioPl ? AudioPl.permessoSchermoSveglia() : soloApp(); },
     // prefisso automatico sulle chiamate (solo Andrea): stato { disponibile, ruolo, acceso, attivo, prefisso }
+    importantiStato: function () { return AudioPl && AudioPl.importantiStato ? AudioPl.importantiStato().catch(function () { return {}; }) : Promise.resolve({}); },
+    importantiInvia: function (azione, extra) { return AudioPl ? AudioPl.importantiInvia(Object.assign({ azione: azione }, extra || {})) : soloApp(); },
+    importantiApri: function () { return AudioPl ? AudioPl.importantiApri() : soloApp(); },
     prefissoStato: function () { return AudioPl ? AudioPl.prefissoStato() : soloApp(); },
     prefissoImposta: function (o) { return AudioPl ? AudioPl.prefissoImposta(o || {}) : soloApp(); },
     prefissoRuolo: function () { return AudioPl ? AudioPl.prefissoRuolo() : soloApp(); },

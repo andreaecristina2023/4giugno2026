@@ -6,6 +6,12 @@
     <uses-permission android:name="it.andreaecristina.casa.permission.VPN" />
     <!-- per sapere se la VPN è collegata -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- "Sempre raggiungibile": chi sta telefonando, suono e vibrazione -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <queries>
         <package android:name="it.andreaecristina.casa" />
         <package android:name="com.fortinet.forticlient_vpn" />
@@ -20,6 +26,17 @@
             </intent-filter>
         </activity>
         <receiver android:name=".Richiesta" android:exported="true" android:permission="it.andreaecristina.casa.permission.VPN" />
+        <service android:name=".Importanti" android:exported="true" android:label="@string/importanti_nome"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <receiver android:name=".Telefonata" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
         <service android:name=".VpnAutomatico" android:exported="false" android:label="@string/vpn_nome"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>

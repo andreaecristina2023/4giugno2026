@@ -131,6 +131,42 @@ public final class ComandiTelefono {
         return s != null && s.toLowerCase(java.util.Locale.ROOT).contains(PKG_VPN + "/");
     }
 
+    // ---------- persone importanti ("Sempre raggiungibile", nell'app A&C VPN) ----------
+    static final String IMPORTANTI = PKG_VPN + ".Importanti";
+
+    /** { versione: A&C VPN è abbastanza nuova, notifiche: accesso concesso, telefono: permessi per le telefonate } */
+    static JSONObject statoImportanti(Context c) {
+        JSONObject r = new JSONObject();
+        try {
+            PackageManager pm = c.getPackageManager();
+            boolean v;
+            try { pm.getServiceInfo(new ComponentName(PKG_VPN, IMPORTANTI), 0); v = true; } catch (Exception e) { v = false; }
+            String s = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+            r.put("versione", v);
+            r.put("notifiche", s != null && s.contains(PKG_VPN + "/" + IMPORTANTI));
+            r.put("telefono", pm.checkPermission(Manifest.permission.READ_CALL_LOG, PKG_VPN) == PackageManager.PERMISSION_GRANTED
+                && pm.checkPermission(Manifest.permission.READ_PHONE_STATE, PKG_VPN) == PackageManager.PERMISSION_GRANTED);
+        } catch (Exception e) { /* niente */ }
+        return r;
+    }
+
+    /** Manda ad A&C VPN { azione: "importanti", conf } | { azione: "prova_importanti", tipo } | { azione: "ferma_importanti" }. */
+    static void inviaImportanti(Context c, String azione, String conf, String tipo) {
+        Intent r = new Intent(PKG_VPN + ".RICHIESTA");
+        r.setComponent(new ComponentName(PKG_VPN, PKG_VPN + ".Richiesta"));
+        r.putExtra("azione", azione);
+        if (conf != null) r.putExtra("conf", conf);
+        if (tipo != null) r.putExtra("tipo", tipo);
+        r.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES | Intent.FLAG_RECEIVER_FOREGROUND);
+        c.sendBroadcast(r, PERMESSO_VPN);
+    }
+
+    static Intent intentAvvioVpn(Context c) {
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(PKG_VPN);
+        if (i != null) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return i;
+    }
+
     /** Prima di collegare la VPN: se il DNS privato è attivo lo spengo e ricordo l'indirizzo per riaccenderlo dopo. */
     static void spegniDnsPerVpn(Context c) {
         if (!permessoDns(c) || !"host".equals(dnsModo(c))) return;

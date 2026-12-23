@@ -13,6 +13,13 @@ public class Richiesta extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String azione = i.getStringExtra("azione");
+        if ("importanti".equals(azione)) { // persone che si devono sentire sempre
+            String conf = i.getStringExtra("conf");
+            VpnAutomatico.prefs(c).edit().putString("importanti", conf == null ? "{}" : conf).apply();
+            return;
+        }
+        if ("prova_importanti".equals(azione)) { if ("chiamata".equals(i.getStringExtra("tipo"))) Suono.chiamata(c); else Suono.messaggio(c); return; }
+        if ("ferma_importanti".equals(azione)) { Suono.ferma(c); return; }
         if ("tasto".equals(azione)) {
             String cifre = i.getStringExtra("cifre");
             long ritardo = i.getLongExtra("ritardo", 6000);

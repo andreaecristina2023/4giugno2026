@@ -808,3 +808,6 @@ dialog.foglio:focus, dialog.foglio:focus-visible { outline: none; }
 h2 small:not(:empty) { margin-left: 0; padding-left: 6px; }
 .carta-wallet { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 380px) { .testata h1 { font-size: 27px; } }
+.rotazione-rapida.importanti { margin-bottom: 8px; }
+.rotazione-rapida.importanti > .due, .rotazione-rapida.importanti > .prefisso-nota { grid-column: 1 / -1; margin: 0; }
+.passi li { overflow-wrap: anywhere; }

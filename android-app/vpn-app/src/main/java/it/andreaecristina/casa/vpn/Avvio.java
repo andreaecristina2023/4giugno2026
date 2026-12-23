@@ -38,6 +38,26 @@ public class Avvio extends Activity {
         b.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         l.addView(b);
 
+        TextView ti = new TextView(this);
+        ti.setTextSize(16);
+        ti.setPadding(0, p, 0, 0);
+        boolean not = Importanti.abilitato(this), tel = checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            && checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        ti.setText("SEMPRE RAGGIUNGIBILE\n" + (not ? "✓" : "✗") + " Accesso alle notifiche (messaggi e chiamate WhatsApp)\n" + (tel ? "✓" : "✗") + " Permessi Telefono e Registro chiamate (telefonate)");
+        l.addView(ti);
+        if (!not) {
+            Button n = new Button(this);
+            n.setText("Consenti accesso alle notifiche");
+            n.setOnClickListener(v -> startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+            l.addView(n);
+        }
+        if (!tel) {
+            Button n = new Button(this);
+            n.setText("Consenti telefono e registro chiamate");
+            n.setOnClickListener(v -> requestPermissions(new String[] { android.Manifest.permission.READ_PHONE_STATE, android.Manifest.permission.READ_CALL_LOG }, 1));
+            l.addView(n);
+        }
+
         SharedPreferences sp = VpnAutomatico.prefs(this);
         TextView d = new TextView(this);
         d.setTextSize(13);
@@ -49,6 +69,7 @@ public class Avvio extends Activity {
             + "Ultima schermata vista: " + sp.getString("diag_pacchetto", "-") + " alle " + ora(sp.getLong("diag_evento", 0)) + "\n"
             + "VPN adesso: " + (VpnAutomatico.vpnAttiva(this) ? "collegata" : "non collegata") + "\n"
             + "Esito: " + sp.getString("diag_esito", "-") + "\n"
+            + "Sempre raggiungibile: " + ora(sp.getLong("diag_imp_ora", 0)) + " → " + sp.getString("diag_imp", "-") + "\n"
             + "Suffisso chiamate: " + ora(sp.getLong("diag_tasto_richiesta", 0)) + " → " + sp.getString("diag_tasto", "-") + "\n\n"
             + sp.getString("diag_schermata", ""));
         l.addView(d);

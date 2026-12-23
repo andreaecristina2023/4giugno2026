@@ -486,6 +486,27 @@ public class AudioModiPlugin extends Plugin {
         call.resolve(r);
     }
 
+    // ---------- persone importanti: si sentono in ogni modo (app A&C VPN) ----------
+    @PluginMethod
+    public void importantiStato(PluginCall call) {
+        try { call.resolve(JSObject.fromJSONObject(ComandiTelefono.statoImportanti(getContext()))); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /** { azione: "importanti"|"prova_importanti"|"ferma_importanti", conf?: testo JSON, tipo?: "chiamata"|"messaggio" } */
+    @PluginMethod
+    public void importantiInvia(PluginCall call) {
+        ComandiTelefono.inviaImportanti(getContext(), call.getString("azione", "importanti"), call.getString("conf", null), call.getString("tipo", null));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void importantiApri(PluginCall call) {
+        android.content.Intent i = ComandiTelefono.intentAvvioVpn(getContext());
+        if (i == null) { call.reject("A&C VPN non è installata"); return; }
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
     // ---------- prefisso automatico sulle chiamate (PrefissoChiamate) ----------
     @PluginMethod
     public void prefissoStato(PluginCall call) {
