@@ -29,7 +29,7 @@ public class Importanti extends NotificationListenerService {
 
     static volatile Importanti istanza;
     private final Map<String, Long> visti = new HashMap<>();
-    private String messaggio; // chiave della notifica del messaggio che sta suonando
+    private String messaggioSuona; // chiave della notifica del messaggio che sta suonando
     private String chiamata; // chiave della notifica di chiamata che sta suonando
 
     static JSONObject conf(Context c) {
@@ -83,7 +83,7 @@ public class Importanti extends NotificationListenerService {
     public void onNotificationRemoved(StatusBarNotification s) {
         if (s == null) return;
         if (s.getKey().equals(chiamata)) { chiamata = null; Suono.ferma(this); }
-        else if (s.getKey().equals(messaggio)) { messaggio = null; if (chiamata == null) Suono.fermaMessaggio(this); } // letto: smette
+        else if (s.getKey().equals(messaggioSuona)) { messaggioSuona = null; if (chiamata == null) Suono.fermaMessaggio(this); } // letto: smette
     }
 
     private void valuta(StatusBarNotification s, RankingMap r) {
@@ -135,7 +135,7 @@ public class Importanti extends NotificationListenerService {
         visti.put(s.getKey(), quando);
         if (suonaGia(s, r, false)) return;
         diario(this, "messaggio di " + chi + " (" + pkg + ")");
-        messaggio = s.getKey();
+        messaggioSuona = s.getKey();
         Suono.messaggio(this, chi);
     }
 
