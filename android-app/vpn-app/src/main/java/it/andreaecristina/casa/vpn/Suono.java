@@ -13,13 +13,14 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 
 import java.io.File;
 import java.util.Locale;
 
 /**
  * Suono delle persone importanti sul canale della sveglia: si sente anche in silenzioso e con Non disturbare.
- * La voce dice chi è ("Cri", "Mamma") sopra la suoneria o dopo il suono del messaggio; se la voce manca il suono parte lo stesso.
+ * La voce dice chi è ("Cri", "Mamma") prima della suoneria o dopo il suono del messaggio; se la voce manca il suono parte lo stesso.
  * Ogni persona può avere un suo suono per i messaggi (file copiato nell'app da Avvio).
  * Alla fine rimette volume e Non disturbare com'erano. Tutto sul thread principale.
  */
@@ -62,23 +63,21 @@ final class Suono {
                 voce.setLanguage(Locale.ITALIAN);
                 voce.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
                 vocePronta = true;
-                if (continuo) ripeti(chi);
-                else if (player == null) dici(chi); // il suono è già finito
+                if (continuo) {
+                    // detto il nome parte la suoneria (se la voce tarda parte comunque, vedi avvia)
+                    voce.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String id) { }
+                        @Override public void onDone(String id) { H.post(() -> suoneria(c, chi)); }
+                        @Override public void onError(String id) { H.post(() -> suoneria(c, chi)); }
+                    });
+                    if (player == null) dici(chi);
+                } else if (player == null) dici(chi); // il suono è già finito
             }));
             voce = questa[0];
         } catch (Exception e) { voce = null; }
     }
 
-    /** Chiamata: il nome subito e poi ogni 6 secondi, con la suoneria più bassa mentre parla. */
-    private static void ripeti(String chi) {
-        if (!squilla || !vocePronta) return;
-        volumePlayer(0.2f);
-        dici(chi);
-        H.postDelayed(() -> volumePlayer(1f), 1800);
-        H.postDelayed(() -> ripeti(chi), 6000);
-    }
     private static void dici(String chi) { try { voce.speak(chi, TextToSpeech.QUEUE_FLUSH, null, "chi"); } catch (Exception e) { /* niente */ } }
-    private static void volumePlayer(float v) { try { if (player != null) player.setVolume(v, v); } catch (Exception e) { /* niente */ } }
 
     /** Finito il suono del messaggio: dice il nome, poi rimette tutto com'era. */
     private static void finito(Context c, String chi) {
@@ -98,8 +97,22 @@ final class Suono {
         if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) return;
         garantisci(c, am);
         preparaVoce(c, chi, continuo);
-        File suo = continuo || chi == null ? null : fileDi(c, chi);
+        if (continuo) {
+            if (voce == null) suoneria(c, chi);
+            else H.postDelayed(() -> suoneria(c, chi), 2500); // al massimo aspetto la voce due secondi e mezzo
+            return;
+        }
+        File suo = chi == null ? null : fileDi(c, chi);
         if (suo != null && suo.length() > 0 && prova(c, Uri.fromFile(suo), false, chi)) return;
+        suona(c, tipo, false, chi);
+    }
+
+    /** Suoneria della chiamata, a volume pieno, una volta sola per chiamata. */
+    private static void suoneria(Context c, String chi) {
+        if (squilla && player == null) suona(c, RingtoneManager.TYPE_RINGTONE, true, chi);
+    }
+
+    private static void suona(Context c, int tipo, boolean continuo, String chi) {
         Uri u = RingtoneManager.getActualDefaultRingtoneUri(c, tipo);
         if (!prova(c, u, continuo, chi) && !prova(c, RingtoneManager.getValidRingtoneUri(c), continuo, chi)) Importanti.diario(c, "suono non riproducibile");
     }
