@@ -3,7 +3,9 @@ package it.andreaecristina.casa.vpn;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -30,7 +32,8 @@ final class Suono {
     private static final Handler H = new Handler(Looper.getMainLooper());
     private static MediaPlayer player;
     private static TextToSpeech voce;
-    private static boolean vocePronta = false;
+    private static boolean vocePronta = false, suonoFinito = false;
+    private static AudioTrack silenzio;
     private static boolean squilla = false;
     private static int volumePrima = -1, volumeMesso = -1, filtroPrima = -1;
 
@@ -71,7 +74,7 @@ final class Suono {
                         @Override public void onError(String id) { H.post(() -> suoneria(c, chi)); }
                     });
                     if (player == null) dici(chi);
-                } else if (player == null) dici(chi); // il suono è già finito
+                } else if (suonoFinito) dici(chi); // il suono è già finito, la voce era in ritardo
             }));
             voce = questa[0];
         } catch (Exception e) { voce = null; }
@@ -82,6 +85,7 @@ final class Suono {
     /** Finito il suono del messaggio: dice il nome, poi rimette tutto com'era. */
     private static void finito(Context c, String chi) {
         if (player != null) { player.release(); player = null; }
+        suonoFinito = true;
         if (voce == null) { chiudi(c); return; }
         if (vocePronta) dici(chi);
         H.postDelayed(() -> chiudi(c), 3000);
@@ -96,15 +100,37 @@ final class Suono {
         // durante una telefonata solo vibrazione
         if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) return;
         garantisci(c, am);
+        scalda();
         preparaVoce(c, chi, continuo);
         if (continuo) {
             if (voce == null) suoneria(c, chi);
             else H.postDelayed(() -> suoneria(c, chi), 2500); // al massimo aspetto la voce due secondi e mezzo
             return;
         }
-        File suo = chi == null ? null : fileDi(c, chi);
-        if (suo != null && suo.length() > 0 && prova(c, Uri.fromFile(suo), false, chi)) return;
-        suona(c, tipo, false, chi);
+        H.postDelayed(() -> {
+            File suo = chi == null ? null : fileDi(c, chi);
+            if (suo != null && suo.length() > 0 && prova(c, Uri.fromFile(suo), false, chi)) return;
+            suona(c, tipo, false, chi);
+        }, 600);
+    }
+
+    /**
+     * Un secondo e mezzo di silenzio sul canale della sveglia: l'altoparlante si accende e il volume appena alzato
+     * si assesta qui, così il suono vero (che parte dopo 0,6 s) si sente pieno dall'inizio.
+     */
+    private static void scalda() {
+        try {
+            int hz = 44100, campioni = hz * 3 / 2;
+            silenzio = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(campioni * 2).build();
+            silenzio.write(new short[campioni], 0, campioni);
+            silenzio.play();
+        } catch (Exception e) { spegniSilenzio(); }
+    }
+    private static void spegniSilenzio() {
+        if (silenzio != null) { try { silenzio.release(); } catch (Exception e) { /* niente */ } silenzio = null; }
     }
 
     /** Suoneria della chiamata, a volume pieno, una volta sola per chiamata. */
@@ -114,7 +140,10 @@ final class Suono {
 
     private static void suona(Context c, int tipo, boolean continuo, String chi) {
         Uri u = RingtoneManager.getActualDefaultRingtoneUri(c, tipo);
-        if (!prova(c, u, continuo, chi) && !prova(c, RingtoneManager.getValidRingtoneUri(c), continuo, chi)) Importanti.diario(c, "suono non riproducibile");
+        if (!prova(c, u, continuo, chi) && !prova(c, RingtoneManager.getValidRingtoneUri(c), continuo, chi)) {
+            Importanti.diario(c, "suono non riproducibile");
+            if (!continuo) finito(c, chi); // almeno la voce
+        }
     }
 
     private static boolean prova(Context c, Uri u, boolean continuo, String chi) {
@@ -138,7 +167,7 @@ final class Suono {
     private static void vibra(Context c, boolean continuo) {
         Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (v == null) return;
-        long[] schema = continuo ? new long[] { 0, 800, 600 } : new long[] { 0, 250, 150, 250 };
+        long[] schema = continuo ? new long[] { 0, 800, 600 } : new long[] { 0, 200, 100, 200 };
         try {
             if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(schema, continuo ? 0 : -1), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
             else v.vibrate(schema, continuo ? 0 : -1);
@@ -168,6 +197,8 @@ final class Suono {
         squilla = false;
         if (player != null) { try { player.stop(); } catch (Exception e) { /* già fermo */ } player.release(); player = null; }
         vocePronta = false;
+        suonoFinito = false;
+        spegniSilenzio();
         if (voce != null) { try { voce.stop(); voce.shutdown(); } catch (Exception e) { /* niente */ } voce = null; }
         Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (v != null) v.cancel();
