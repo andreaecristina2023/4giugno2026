@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.speech.tts.TextToSpeech;
@@ -34,6 +35,9 @@ final class Suono {
     private static TextToSpeech voce;
     private static boolean vocePronta = false, suonoFinito = false;
     private static AudioTrack silenzio;
+    /** Pausa fra il volume alzato e il primo suono, in millisecondi. */
+    private static final long PAUSA = 900;
+    private static long voceDa = 0;
     private static boolean squilla = false;
     private static int volumePrima = -1, volumeMesso = -1, filtroPrima = -1;
 
@@ -73,7 +77,7 @@ final class Suono {
                         @Override public void onDone(String id) { H.post(() -> suoneria(c, chi)); }
                         @Override public void onError(String id) { H.post(() -> suoneria(c, chi)); }
                     });
-                    if (player == null) dici(chi);
+                    H.postDelayed(() -> { if (player == null) dici(chi); }, Math.max(0, voceDa - SystemClock.uptimeMillis()));
                 } else if (suonoFinito) dici(chi); // il suono è già finito, la voce era in ritardo
             }));
             voce = questa[0];
@@ -94,29 +98,33 @@ final class Suono {
     private static void avvia(Context c, int tipo, boolean continuo, String chi) {
         chiudi(c);
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-        vibra(c, continuo);
         squilla = continuo;
         H.postDelayed(() -> chiudi(c), continuo ? 60000 : 30000); // chiudi() toglie i timer: niente code
         // durante una telefonata solo vibrazione
-        if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) return;
-        garantisci(c, am);
-        scalda();
-        preparaVoce(c, chi, continuo);
-        if (continuo) {
-            if (voce == null) suoneria(c, chi);
-            else H.postDelayed(() -> suoneria(c, chi), 2500); // al massimo aspetto la voce due secondi e mezzo
+        if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) { vibra(c, continuo); return; }
+        if (continuo) { // volume, pausa, nome, poi suoneria e vibrazione insieme
+            garantisci(c, am);
+            scalda();
+            voceDa = SystemClock.uptimeMillis() + PAUSA;
+            preparaVoce(c, chi, true);
+            // al massimo aspetto la voce due secondi e mezzo
+            H.postDelayed(() -> suoneria(c, chi), voce == null ? PAUSA : PAUSA + 2500);
             return;
         }
+        // vibrazione (mezzo secondo), volume, pausa, suono, nome: mai due cose insieme
+        vibra(c, false);
+        preparaVoce(c, chi, false);
+        H.postDelayed(() -> { garantisci(c, am); scalda(); }, 650);
         H.postDelayed(() -> {
             File suo = chi == null ? null : fileDi(c, chi);
             if (suo != null && suo.length() > 0 && prova(c, Uri.fromFile(suo), false, chi)) return;
             suona(c, tipo, false, chi);
-        }, 600);
+        }, 650 + PAUSA);
     }
 
     /**
      * Un secondo e mezzo di silenzio sul canale della sveglia: l'altoparlante si accende e il volume appena alzato
-     * si assesta qui, così il suono vero (che parte dopo 0,6 s) si sente pieno dall'inizio.
+     * si assesta qui, così il suono vero (che parte dopo PAUSA) si sente pieno dall'inizio.
      */
     private static void scalda() {
         try {
@@ -135,7 +143,9 @@ final class Suono {
 
     /** Suoneria della chiamata, a volume pieno, una volta sola per chiamata. */
     private static void suoneria(Context c, String chi) {
-        if (squilla && player == null) suona(c, RingtoneManager.TYPE_RINGTONE, true, chi);
+        if (!squilla || player != null) return;
+        vibra(c, true);
+        suona(c, RingtoneManager.TYPE_RINGTONE, true, chi);
     }
 
     private static void suona(Context c, int tipo, boolean continuo, String chi) {
