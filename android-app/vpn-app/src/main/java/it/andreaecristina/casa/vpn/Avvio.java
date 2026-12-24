@@ -74,6 +74,18 @@ public class Avvio extends Activity {
         voce.setChecked(Suono.diceNome(this));
         voce.setOnCheckedChangeListener((x, si) -> sp.edit().putBoolean("dice_nome", si).apply());
         l.addView(voce);
+        CheckBox vib = new CheckBox(this);
+        vib.setText("Messaggi: vibra prima del suono");
+        vib.setTextSize(16);
+        vib.setChecked(Suono.vibraMessaggi(this));
+        vib.setOnCheckedChangeListener((x, si) -> sp.edit().putBoolean("messaggi_vibra", si).apply());
+        l.addView(vib);
+        CheckBox mus = new CheckBox(this);
+        mus.setText("Messaggi: suona come la musica (togli la spunta per suonare come la sveglia)");
+        mus.setTextSize(16);
+        mus.setChecked(Suono.suMusica(this));
+        mus.setOnCheckedChangeListener((x, si) -> sp.edit().putBoolean("messaggi_musica", si).apply());
+        l.addView(mus);
         for (String chi : Importanti.nomi(this)) {
             boolean suo = Suono.fileDi(this, chi).length() > 0;
             TextView n = new TextView(this);

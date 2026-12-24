@@ -35,6 +35,11 @@ final class Suono {
     private static TextToSpeech voce;
     private static boolean vocePronta = false, suonoFinito = false;
     private static AudioTrack silenzio;
+    /** Messaggi: canale della musica (come il lettore, niente effetti del telefono sulle sveglie). Chiamate: sempre sveglia. */
+    private static boolean musica = false;
+    private static int flusso() { return musica ? AudioManager.STREAM_MUSIC : AudioManager.STREAM_ALARM; }
+    static boolean suMusica(Context c) { return VpnAutomatico.prefs(c).getBoolean("messaggi_musica", true); }
+    static boolean vibraMessaggi(Context c) { return VpnAutomatico.prefs(c).getBoolean("messaggi_vibra", true); }
     /** Pausa fra il volume alzato e il primo suono, in millisecondi. */
     private static final long PAUSA = 900;
     private static long voceDa = 0;
@@ -49,6 +54,11 @@ final class Suono {
     static void messaggio(Context c, String chi) {
         final Context a = c.getApplicationContext();
         H.post(() -> { if (squilla) return; avvia(a, RingtoneManager.TYPE_NOTIFICATION, false, chi); });
+    }
+    /** Messaggio letto: smette, ma non tocca una chiamata che squilla. */
+    static void fermaMessaggio(Context c) {
+        final Context a = c.getApplicationContext();
+        H.post(() -> { if (!squilla) chiudi(a); });
     }
     static void ferma(Context c) {
         final Context a = c.getApplicationContext();
@@ -68,7 +78,7 @@ final class Suono {
                 if (voce == null || voce != questa[0]) return; // nel frattempo ha smesso
                 if (esito != TextToSpeech.SUCCESS) { Importanti.diario(c, "voce non disponibile"); return; }
                 voce.setLanguage(Locale.ITALIAN);
-                voce.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                voce.setAudioAttributes(new AudioAttributes.Builder().setUsage(musica ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
                 vocePronta = true;
                 if (continuo) {
                     // detto il nome parte la suoneria (se la voce tarda parte comunque, vedi avvia)
@@ -99,7 +109,8 @@ final class Suono {
         chiudi(c);
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         squilla = continuo;
-        H.postDelayed(() -> chiudi(c), continuo ? 60000 : 30000); // chiudi() toglie i timer: niente code
+        musica = !continuo && suMusica(c); // dopo chiudi(), che rimette il volume del canale di prima
+        H.postDelayed(() -> { if (continuo) chiudi(c); else finito(c, chi); }, continuo ? 60000 : 30000); // chiudi() toglie i timer: niente code
         // durante una telefonata solo vibrazione
         if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) { vibra(c, continuo); return; }
         if (continuo) { // volume, pausa, nome, poi suoneria e vibrazione insieme
@@ -112,14 +123,16 @@ final class Suono {
             return;
         }
         // vibrazione (mezzo secondo), volume, pausa, suono, nome: mai due cose insieme
-        vibra(c, false);
+        boolean vib = vibraMessaggi(c);
+        int attesa = vib ? 650 : 0;
+        if (vib) vibra(c, false);
         preparaVoce(c, chi, false);
-        H.postDelayed(() -> { garantisci(c, am); scalda(); }, 650);
+        H.postDelayed(() -> { garantisci(c, am); scalda(); }, attesa);
         H.postDelayed(() -> {
             File suo = chi == null ? null : fileDi(c, chi);
             if (suo != null && suo.length() > 0 && prova(c, Uri.fromFile(suo), false, chi)) return;
             suona(c, tipo, false, chi);
-        }, 650 + PAUSA);
+        }, attesa + PAUSA);
     }
 
     /**
@@ -130,7 +143,7 @@ final class Suono {
         try {
             int hz = 44100, campioni = hz * 3 / 2;
             silenzio = new AudioTrack.Builder()
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(musica ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(campioni * 2).build();
             silenzio.write(new short[campioni], 0, campioni);
@@ -160,7 +173,7 @@ final class Suono {
         if (u == null) return false;
         MediaPlayer p = new MediaPlayer();
         try {
-            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(musica ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             p.setDataSource(c, u);
             p.setLooping(continuo);
             if (!continuo) p.setOnCompletionListener(x -> { if (x == player) finito(c, chi); });
@@ -184,11 +197,11 @@ final class Suono {
         } catch (Exception e) { /* niente */ }
     }
 
-    /** Volume sveglia almeno al 70%; se Non disturbare zittisce anche le sveglie, "solo sveglie" finché suona. */
+    /** Volume del canale almeno al 70%; se Non disturbare zittisce anche le sveglie, "solo sveglie" finché suona. */
     private static void garantisci(Context c, AudioManager am) {
-        int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM), v = am.getStreamVolume(AudioManager.STREAM_ALARM), minimo = Math.round(max * 0.7f);
+        int max = am.getStreamMaxVolume(flusso()), v = am.getStreamVolume(flusso()), minimo = Math.round(max * 0.7f);
         if (v < minimo) {
-            try { am.setStreamVolume(AudioManager.STREAM_ALARM, minimo, 0); volumePrima = v; volumeMesso = minimo; } catch (Exception e) { /* niente */ }
+            try { am.setStreamVolume(flusso(), minimo, 0); volumePrima = v; volumeMesso = minimo; } catch (Exception e) { /* niente */ }
         }
         Importanti s = Importanti.istanza;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -197,7 +210,7 @@ final class Suono {
             int f = nm.getCurrentInterruptionFilter();
             boolean mute = f == NotificationManager.INTERRUPTION_FILTER_NONE;
             if (f == NotificationManager.INTERRUPTION_FILTER_PRIORITY && Build.VERSION.SDK_INT >= 28 && nm.isNotificationPolicyAccessGranted())
-                mute = (nm.getNotificationPolicy().priorityCategories & NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS) == 0;
+                mute = (nm.getNotificationPolicy().priorityCategories & (musica ? NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA : NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS)) == 0;
             if (mute) { s.requestInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS); filtroPrima = f; }
         } catch (Exception e) { /* niente */ }
     }
@@ -215,7 +228,7 @@ final class Suono {
         if (volumePrima >= 0) {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             // se nel frattempo il volume è stato cambiato (tasti o altro modo) lo lascio com'è
-            try { if (am != null && am.getStreamVolume(AudioManager.STREAM_ALARM) == volumeMesso) am.setStreamVolume(AudioManager.STREAM_ALARM, volumePrima, 0); } catch (Exception e) { /* niente */ }
+            try { if (am != null && am.getStreamVolume(flusso()) == volumeMesso) am.setStreamVolume(flusso(), volumePrima, 0); } catch (Exception e) { /* niente */ }
             volumePrima = -1;
         }
         if (filtroPrima >= 0) {
