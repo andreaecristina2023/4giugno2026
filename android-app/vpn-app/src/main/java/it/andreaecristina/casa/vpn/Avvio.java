@@ -3,14 +3,23 @@ package it.andreaecristina.casa.vpn;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -59,6 +68,41 @@ public class Avvio extends Activity {
         }
 
         SharedPreferences sp = VpnAutomatico.prefs(this);
+        CheckBox voce = new CheckBox(this);
+        voce.setText("Dice a voce chi è");
+        voce.setTextSize(16);
+        voce.setChecked(Suono.diceNome(this));
+        voce.setOnCheckedChangeListener((x, si) -> sp.edit().putBoolean("dice_nome", si).apply());
+        l.addView(voce);
+        for (String chi : Importanti.nomi(this)) {
+            boolean suo = Suono.fileDi(this, chi).length() > 0;
+            TextView n = new TextView(this);
+            n.setTextSize(16);
+            n.setPadding(0, p / 2, 0, 0);
+            n.setText("Messaggi di " + chi + ": " + (suo ? sp.getString("suono_nome_" + Persone.nome(chi), "suono scelto") : "suono normale"));
+            l.addView(n);
+            LinearLayout r = new LinearLayout(this);
+            Button s = new Button(this);
+            s.setText("Scegli suono");
+            s.setOnClickListener(v -> {
+                sp.edit().putString("suono_per", chi).apply();
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 2); }
+                catch (Exception e) { Toast.makeText(this, "Nessuna app per scegliere i file", Toast.LENGTH_LONG).show(); }
+            });
+            r.addView(s);
+            Button a = new Button(this);
+            a.setText("▶ Prova");
+            a.setOnClickListener(v -> Suono.messaggio(this, chi));
+            r.addView(a);
+            if (suo) {
+                Button z = new Button(this);
+                z.setText("Togli");
+                z.setOnClickListener(v -> { Suono.fileDi(this, chi).delete(); onResume(); });
+                r.addView(z);
+            }
+            l.addView(r);
+        }
+
         TextView d = new TextView(this);
         d.setTextSize(13);
         d.setTextIsSelectable(true);
@@ -76,5 +120,30 @@ public class Avvio extends Activity {
         ScrollView sc = new ScrollView(this);
         sc.addView(l);
         setContentView(sc);
+    }
+
+    /** Copio il file nell'app: così il suono resta anche se l'originale viene spostato o cancellato. */
+    @Override
+    protected void onActivityResult(int codice, int esito, Intent dati) {
+        super.onActivityResult(codice, esito, dati);
+        Uri u = dati == null ? null : dati.getData();
+        String chi = VpnAutomatico.prefs(this).getString("suono_per", "");
+        if (codice != 2 || esito != RESULT_OK || u == null || chi.isEmpty()) return;
+        File f = Suono.fileDi(this, chi), nuovo = new File(getFilesDir(), "suono_in_arrivo");
+        try {
+            try (InputStream in = getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(nuovo)) {
+                byte[] b = new byte[16384];
+                for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            }
+            if (nuovo.length() == 0 || !nuovo.renameTo(f)) throw new Exception("copia non riuscita");
+            String nome = "suono scelto";
+            try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                if (c != null && c.moveToFirst() && c.getString(0) != null) nome = c.getString(0);
+            } catch (Exception e) { /* resta il nome generico */ }
+            VpnAutomatico.prefs(this).edit().putString("suono_nome_" + Persone.nome(chi), nome).apply();
+        } catch (Exception e) {
+            nuovo.delete();
+            Toast.makeText(this, "Suono non salvato: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 }

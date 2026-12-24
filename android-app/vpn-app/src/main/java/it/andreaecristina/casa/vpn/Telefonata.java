@@ -26,7 +26,7 @@ public class Telefonata extends BroadcastReceiver {
         if (chi == null || suonaGia(c, numero)) return;
         nostra = true;
         Importanti.diario(c, "telefonata di " + chi);
-        Suono.chiamata(c);
+        Suono.chiamata(c, chi);
     }
 
     private static boolean suonaGia(Context c, String numero) {

@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <queries>
+        <!-- voce che dice il nome -->
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="it.andreaecristina.casa" />
         <package android:name="com.fortinet.forticlient_vpn" />
         <package android:name="com.fortinet.forticlient" />

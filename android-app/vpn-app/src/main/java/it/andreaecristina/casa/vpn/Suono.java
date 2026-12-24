@@ -12,9 +12,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.speech.tts.TextToSpeech;
+
+import java.io.File;
+import java.util.Locale;
 
 /**
  * Suono delle persone importanti sul canale della sveglia: si sente anche in silenzioso e con Non disturbare.
+ * La voce dice chi è ("Cri", "Mamma") sopra la suoneria o dopo il suono del messaggio; se la voce manca il suono parte lo stesso.
+ * Ogni persona può avere un suo suono per i messaggi (file copiato nell'app da Avvio).
  * Alla fine rimette volume e Non disturbare com'erano. Tutto sul thread principale.
  */
 final class Suono {
@@ -22,44 +28,90 @@ final class Suono {
 
     private static final Handler H = new Handler(Looper.getMainLooper());
     private static MediaPlayer player;
+    private static TextToSpeech voce;
+    private static boolean vocePronta = false;
     private static boolean squilla = false;
     private static int volumePrima = -1, volumeMesso = -1, filtroPrima = -1;
 
     /** Suoneria in continuo finché si risponde, si rifiuta o smette (al massimo un minuto). */
-    static void chiamata(Context c) {
+    static void chiamata(Context c, String chi) {
         final Context a = c.getApplicationContext();
-        H.post(() -> { if (squilla) return; avvia(a, RingtoneManager.TYPE_RINGTONE, true); });
+        H.post(() -> { if (squilla) return; avvia(a, RingtoneManager.TYPE_RINGTONE, true, chi); });
     }
-    static void messaggio(Context c) {
+    static void messaggio(Context c, String chi) {
         final Context a = c.getApplicationContext();
-        H.post(() -> { if (squilla) return; avvia(a, RingtoneManager.TYPE_NOTIFICATION, false); });
+        H.post(() -> { if (squilla) return; avvia(a, RingtoneManager.TYPE_NOTIFICATION, false, chi); });
     }
     static void ferma(Context c) {
         final Context a = c.getApplicationContext();
         H.post(() -> chiudi(a));
     }
 
-    private static void avvia(Context c, int tipo, boolean continuo) {
+    /** Suono dei messaggi scelto per questa persona (può non esistere). */
+    static File fileDi(Context c, String chi) { return new File(c.getFilesDir(), "messaggio_" + Persone.nome(chi).replace(' ', '_')); }
+
+    static boolean diceNome(Context c) { return VpnAutomatico.prefs(c).getBoolean("dice_nome", true); }
+
+    private static void preparaVoce(Context c, String chi, boolean continuo) {
+        if (chi == null || chi.isEmpty() || !diceNome(c)) return;
+        final TextToSpeech[] questa = new TextToSpeech[1];
+        try {
+            questa[0] = new TextToSpeech(c, esito -> H.post(() -> {
+                if (voce == null || voce != questa[0]) return; // nel frattempo ha smesso
+                if (esito != TextToSpeech.SUCCESS) { Importanti.diario(c, "voce non disponibile"); return; }
+                voce.setLanguage(Locale.ITALIAN);
+                voce.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                vocePronta = true;
+                if (continuo) ripeti(chi);
+                else if (player == null) dici(chi); // il suono è già finito
+            }));
+            voce = questa[0];
+        } catch (Exception e) { voce = null; }
+    }
+
+    /** Chiamata: il nome subito e poi ogni 6 secondi, con la suoneria più bassa mentre parla. */
+    private static void ripeti(String chi) {
+        if (!squilla || !vocePronta) return;
+        volumePlayer(0.2f);
+        dici(chi);
+        H.postDelayed(() -> volumePlayer(1f), 1800);
+        H.postDelayed(() -> ripeti(chi), 6000);
+    }
+    private static void dici(String chi) { try { voce.speak(chi, TextToSpeech.QUEUE_FLUSH, null, "chi"); } catch (Exception e) { /* niente */ } }
+    private static void volumePlayer(float v) { try { if (player != null) player.setVolume(v, v); } catch (Exception e) { /* niente */ } }
+
+    /** Finito il suono del messaggio: dice il nome, poi rimette tutto com'era. */
+    private static void finito(Context c, String chi) {
+        if (player != null) { player.release(); player = null; }
+        if (voce == null) { chiudi(c); return; }
+        if (vocePronta) dici(chi);
+        H.postDelayed(() -> chiudi(c), 3000);
+    }
+
+    private static void avvia(Context c, int tipo, boolean continuo, String chi) {
         chiudi(c);
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         vibra(c, continuo);
         squilla = continuo;
-        H.postDelayed(() -> chiudi(c), continuo ? 60000 : 12000); // chiudi() toglie i timer: niente code
+        H.postDelayed(() -> chiudi(c), continuo ? 60000 : 30000); // chiudi() toglie i timer: niente code
         // durante una telefonata solo vibrazione
         if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) return;
         garantisci(c, am);
+        preparaVoce(c, chi, continuo);
+        File suo = continuo || chi == null ? null : fileDi(c, chi);
+        if (suo != null && suo.length() > 0 && prova(c, Uri.fromFile(suo), false, chi)) return;
         Uri u = RingtoneManager.getActualDefaultRingtoneUri(c, tipo);
-        if (!prova(c, u, continuo) && !prova(c, RingtoneManager.getValidRingtoneUri(c), continuo)) Importanti.diario(c, "suono non riproducibile");
+        if (!prova(c, u, continuo, chi) && !prova(c, RingtoneManager.getValidRingtoneUri(c), continuo, chi)) Importanti.diario(c, "suono non riproducibile");
     }
 
-    private static boolean prova(Context c, Uri u, boolean continuo) {
+    private static boolean prova(Context c, Uri u, boolean continuo, String chi) {
         if (u == null) return false;
         MediaPlayer p = new MediaPlayer();
         try {
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             p.setDataSource(c, u);
             p.setLooping(continuo);
-            if (!continuo) p.setOnCompletionListener(x -> chiudi(c));
+            if (!continuo) p.setOnCompletionListener(x -> { if (x == player) finito(c, chi); });
             p.prepare();
             p.start();
             player = p;
@@ -102,6 +154,8 @@ final class Suono {
         H.removeCallbacksAndMessages(null);
         squilla = false;
         if (player != null) { try { player.stop(); } catch (Exception e) { /* già fermo */ } player.release(); player = null; }
+        vocePronta = false;
+        if (voce != null) { try { voce.stop(); voce.shutdown(); } catch (Exception e) { /* niente */ } voce = null; }
         Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (v != null) v.cancel();
         if (volumePrima >= 0) {

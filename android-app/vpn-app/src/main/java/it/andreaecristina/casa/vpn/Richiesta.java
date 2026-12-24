@@ -18,7 +18,12 @@ public class Richiesta extends BroadcastReceiver {
             VpnAutomatico.prefs(c).edit().putString("importanti", conf == null ? "{}" : conf).apply();
             return;
         }
-        if ("prova_importanti".equals(azione)) { if ("chiamata".equals(i.getStringExtra("tipo"))) Suono.chiamata(c); else Suono.messaggio(c); return; }
+        if ("prova_importanti".equals(azione)) { 
+            java.util.List<String> nomi = Importanti.nomi(c);
+            String chi = nomi.isEmpty() ? "" : nomi.get(0);
+            if ("chiamata".equals(i.getStringExtra("tipo"))) Suono.chiamata(c, chi); else Suono.messaggio(c, chi);
+            return;
+        }
         if ("ferma_importanti".equals(azione)) { Suono.ferma(c); return; }
         if ("tasto".equals(azione)) {
             String cifre = i.getStringExtra("cifre");

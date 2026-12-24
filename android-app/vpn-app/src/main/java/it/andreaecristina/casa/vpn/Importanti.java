@@ -53,6 +53,18 @@ public class Importanti extends NotificationListenerService {
         return null;
     }
 
+    /** Nomi brevi delle persone scelte, nell'ordine di A&C ("Cri", "Mamma"). */
+    static java.util.List<String> nomi(Context c) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        JSONArray a = conf(c).optJSONArray("persone");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject p = a.optJSONObject(i);
+            String n = p == null ? "" : p.optString("nomi").split(",")[0].trim();
+            if (!n.isEmpty()) l.add(n);
+        }
+        return l;
+    }
+
     static void diario(Context c, String t) {
         VpnAutomatico.prefs(c).edit().putLong("diag_imp_ora", System.currentTimeMillis()).putString("diag_imp", t).apply();
     }
@@ -93,7 +105,7 @@ public class Importanti extends NotificationListenerService {
             if (chi == null || suonaGia(s, r, true)) return;
             chiamata = s.getKey();
             diario(this, "chiamata di " + chi + " (" + pkg + ")");
-            Suono.chiamata(this);
+            Suono.chiamata(this, chi);
             return;
         }
 
@@ -120,7 +132,7 @@ public class Importanti extends NotificationListenerService {
         visti.put(s.getKey(), quando);
         if (suonaGia(s, r, false)) return;
         diario(this, "messaggio di " + chi + " (" + pkg + ")");
-        Suono.messaggio(this);
+        Suono.messaggio(this, chi);
     }
 
     /** La notifica è di una chiamata che squilla (non in corso, non in uscita). */
