@@ -105,7 +105,7 @@ public class Importanti extends NotificationListenerService {
         String riga = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ITALY).format(new java.util.Date()) + " " + s.getPackageName() + ": " + esito
             + " [tipo " + n.extras.getInt("android.callType", 0) + ", audio " + (am == null ? "?" : am.getMode()) + (n.fullScreenIntent != null ? ", schermo" : "")
             + (n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) ? ", cronometro" : "") + ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 ? ", riepilogo" : "")
-            + ", tasti " + (n.actions == null ? 0 : n.actions.length) + (n.category == null ? "" : ", " + n.category)
+            + ", tasti " + (n.actions == null ? 0 : n.actions.length) + ", verso " + verso(n) + (n.category == null ? "" : ", " + n.category)
             + (eMessaggio(n) ? "" : ", " + Persone.paroleChiamata(testi(n.extras))) + "]";
         String[] prima = VpnAutomatico.prefs(this).getString("diag_chiamate", "").split("\n");
         StringBuilder t = new StringBuilder(riga);
@@ -115,7 +115,7 @@ public class Importanti extends NotificationListenerService {
 
     private static boolean eChiamata(Notification n) { return Notification.CATEGORY_CALL.equals(n.category) || n.extras.getInt("android.callType", 0) != 0; }
     private static boolean eChiamata(StatusBarNotification s) {
-        // WhatsApp apre la schermata a tutto schermo solo per le chiamate in arrivo; altrimenti lo dice il testo
+        // WhatsApp non sempre dichiara "chiamata": la schermata a tutto schermo o il testo lo fanno capire (il verso lo decide inArrivo)
         return eChiamata(s.getNotification()) || (whatsapp(s) && !eMessaggio(s.getNotification())
             && (s.getNotification().fullScreenIntent != null || Persone.diceInArrivo(testi(s.getNotification().extras))));
     }
@@ -220,7 +220,7 @@ public class Importanti extends NotificationListenerService {
         String titolo = tt == null ? "" : tt.toString();
 
         if (eChiamata(s)) {
-            boolean arrivo = inArrivo(n, x) || (whatsapp(s) && Persone.diceInArrivo(testi(x)));
+            boolean arrivo = inArrivo(s);
             if (s.getKey().equals(chiamata)) { if (!arrivo) { chiamata = null; Suono.ferma(this); } return; }
             if (!arrivo) { diarioChiamata(s, "non sembra in arrivo"); return; }
             String chi = chiChiama(x);
@@ -260,16 +260,31 @@ public class Importanti extends NotificationListenerService {
         Suono.messaggio(this, chi);
     }
 
-    /** La notifica è di una chiamata che squilla (non in corso, non in uscita). */
-    private boolean inArrivo(Notification n, Bundle x) {
+    private static int verso(Notification n) {
+        int q = n.actions == null ? 0 : n.actions.length;
+        String[] tasti = new String[q];
+        for (int i = 0; i < q; i++) tasti[i] = n.actions[i] == null || n.actions[i].title == null ? "" : n.actions[i].title.toString();
+        return Persone.verso(testi(n.extras), tasti);
+    }
+
+    /** La notifica è di una chiamata che squilla qui (non in corso, non in uscita). */
+    private boolean inArrivo(StatusBarNotification s) {
+        Notification n = s.getNotification();
+        String pkg = s.getPackageName();
+        if (pkg.contains("dialer") || pkg.contains("incallui") || pkg.equals("com.android.server.telecom")) { // telefonate: lo sa Android
+            try {
+                android.telephony.TelephonyManager t = (android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+                return t != null && t.getCallState() == android.telephony.TelephonyManager.CALL_STATE_RINGING;
+            } catch (SecurityException e) { return n.extras.getInt("android.callType", 0) == 1; }
+        }
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        int m = am == null ? AudioManager.MODE_NORMAL : am.getMode();
-        if (m == AudioManager.MODE_IN_CALL) return false;
-        int tipo = x.getInt("android.callType", 0); // 1 = in arrivo, 2 = in corso, 3 = filtrata
-        if (tipo != 0) return tipo == 1;
-        if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return false;
-        // WhatsApp può mettere l'audio "in comunicazione" già mentre squilla: lì conta la schermata a tutto schermo della chiamata in arrivo
-        return n.fullScreenIntent != null || (m != AudioManager.MODE_IN_COMMUNICATION && n.actions != null && n.actions.length >= 2);
+        if (am != null && am.getMode() == AudioManager.MODE_IN_CALL) return false;
+        int tipo = n.extras.getInt("android.callType", 0); // 1 = in arrivo, 2 = in corso o in uscita, 3 = filtrata
+        if (tipo == 1) return true;
+        if (tipo != 0) return whatsapp(s) && Persone.diceInArrivo(testi(n.extras));
+        if (n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return false;
+        int v = verso(n);
+        return v > 0 || (v == 0 && n.fullScreenIntent != null); // anche le chiamate in uscita possono avere la schermata intera
     }
 
     /** Il telefono la fa già sentire da solo? */

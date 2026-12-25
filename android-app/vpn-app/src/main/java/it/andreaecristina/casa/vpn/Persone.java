@@ -39,6 +39,21 @@ final class Persone {
     /** Il testo di una notifica di chiamata dice che sta squillando ("Videochiamata in arrivo")? */
     static boolean diceInArrivo(String testo) { return testo != null && ARRIVO.matcher(testo.toLowerCase(Locale.ROOT)).find(); }
 
+    private static final java.util.regex.Pattern RISPONDI = java.util.regex.Pattern.compile("rispond|accett|answer|accept");
+    private static final java.util.regex.Pattern CHIUDI = java.util.regex.Pattern.compile("riaggan|riattacc|termin|chiudi|annulla|hang ?up|end call|^end$|cancel");
+    private static final java.util.regex.Pattern USCITA = java.util.regex.Pattern.compile("in uscita|outgoing|squilla|ringing|in corso|ongoing|chiamata a |calling");
+    /** 1 = in arrivo, -1 = in uscita o in corso, 0 = non si capisce. Testo e tasti di una notifica di chiamata. */
+    static int verso(String testo, String[] tasti) {
+        boolean chiudi = false;
+        for (String x : tasti) {
+            String t = x == null ? "" : x.trim().toLowerCase(Locale.ROOT);
+            if (RISPONDI.matcher(t).find()) return 1; // solo chi riceve ha "Rispondi"
+            if (CHIUDI.matcher(t).find()) chiudi = true;
+        }
+        if (diceInArrivo(testo)) return 1;
+        return chiudi || (testo != null && USCITA.matcher(testo.toLowerCase(Locale.ROOT)).find()) ? -1 : 0;
+    }
+
     private static final String[] PAROLE = { "videochiamata", "chiamata", "vocale", "in arrivo", "in entrata", "in corso", "in uscita", "squilla", "persa", "perse", "silenziat", "video call", "voice call", "call", "incoming", "ongoing", "ringing", "calling", "missed", "silenced" };
     /** Per la diagnosi: solo le parole note che parlano di chiamate, mai nomi o testo. */
     static String paroleChiamata(String testo) {
