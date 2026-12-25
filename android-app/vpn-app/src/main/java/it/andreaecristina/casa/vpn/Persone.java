@@ -15,11 +15,17 @@ final class Persone {
         return t.replaceAll("[^\\p{L}\\p{N}]+", " ").trim().toLowerCase(Locale.ROOT);
     }
 
-    /** nomi = uno o più nomi separati da virgola, come sono salvati in rubrica. */
+    /**
+     * nomi = uno o più nomi separati da virgola, come sono salvati in rubrica (asterischi ed emoji non contano).
+     * Con almeno due parole basta l'inizio: "Cristina ***Vi***" vale per "Cristina ***Vi*** Cognome", non per un'altra Cristina.
+     */
     static boolean stessoNome(String visto, String nomi) {
         String v = nome(visto);
         if (v.isEmpty() || nomi == null) return false;
-        for (String n : nomi.split(",")) if (v.equals(nome(n))) return true;
+        for (String x : nomi.split(",")) {
+            String n = nome(x);
+            if (v.equals(n) || (n.contains(" ") && v.startsWith(n + " "))) return true;
+        }
         return false;
     }
 

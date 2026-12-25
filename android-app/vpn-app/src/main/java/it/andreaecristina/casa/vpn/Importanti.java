@@ -70,8 +70,65 @@ public class Importanti extends NotificationListenerService {
         VpnAutomatico.prefs(c).edit().putLong("diag_imp_ora", System.currentTimeMillis()).putString("diag_imp", t).apply();
     }
 
-    @Override public void onListenerConnected() { istanza = this; }
-    @Override public void onListenerDisconnected() { istanza = null; }
+    @Override public void onListenerConnected() {
+        istanza = this;
+        VpnAutomatico.prefs(this).edit().putLong("diag_ascolto", System.currentTimeMillis()).apply();
+    }
+    @Override public void onListenerDisconnected() { istanza = null; risveglia(this); }
+
+    /** Accesso concesso ma ascolto fermo (capita dopo un aggiornamento): chiedo ad Android di ricollegarlo. */
+    static void risveglia(Context c) {
+        if (istanza != null || !abilitato(c)) return;
+        try { requestRebind(new ComponentName(c, Importanti.class)); } catch (Exception e) { /* niente */ }
+    }
+
+    /** Ultima chiamata vista nelle notifiche e perché suona o no (mai il nome). Gli aggiornamenti della stessa chiamata non coprono il primo motivo. */
+    private String diarioChiave;
+    private long diarioOra;
+    private void diarioChiamata(StatusBarNotification s, String esito, boolean riconosciuta) {
+        long ora = System.currentTimeMillis();
+        if (!riconosciuta && s.getKey().equals(diarioChiave) && ora - diarioOra < 120000) return;
+        diarioChiave = s.getKey(); diarioOra = ora;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        VpnAutomatico.prefs(this).edit().putLong("diag_chiamata_ora", ora).putString("diag_chiamata", s.getPackageName() + ": " + esito
+            + " [tipo " + s.getNotification().extras.getInt("android.callType", 0) + ", audio " + (am == null ? "?" : am.getMode()) + "]").apply();
+    }
+
+    private static boolean eChiamata(Notification n) { return Notification.CATEGORY_CALL.equals(n.category) || n.extras.getInt("android.callType", 0) != 0; }
+
+    /** C'è già una conversazione in corso (un'altra notifica di chiamata, non quella che squilla)? */
+    static boolean staParlando() {
+        Importanti s = istanza;
+        if (s == null) return true;
+        try {
+            for (StatusBarNotification x : s.getActiveNotifications()) {
+                if (x.getKey().equals(s.chiamata) || !eChiamata(x.getNotification())) continue;
+                Bundle b = x.getNotification().extras;
+                if (b.getInt("android.callType", 0) == 2 || b.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return true;
+            }
+        } catch (Exception e) { /* niente */ }
+        return false;
+    }
+
+    /** Persona scelta fra i nomi che la notifica di chiamata mostra: titolo, testo, persona, elenco persone. */
+    private String chiChiama(Bundle x) {
+        java.util.List<String> nomi = new java.util.ArrayList<>();
+        nomi.add(testo(x, Notification.EXTRA_TITLE));
+        nomi.add(testo(x, Notification.EXTRA_TEXT));
+        java.util.List<Person> persone = new java.util.ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 28) {
+            Object p = x.get("android.callPerson");
+            if (p instanceof Person) persone.add((Person) p);
+            Object l = x.get("android.people.list");
+            if (l instanceof java.util.List) for (Object o : (java.util.List<?>) l) if (o instanceof Person) persone.add((Person) o);
+            for (Person q : persone) {
+                if (q.getName() != null) nomi.add(q.getName().toString());
+                if (q.getUri() != null && q.getUri().startsWith("tel:")) nomi.add(android.net.Uri.decode(q.getUri().substring(4)));
+            }
+        }
+        for (String n : nomi) { String chi = n.isEmpty() ? null : persona(this, n, null); if (chi != null) return chi; }
+        return null;
+    }
     @Override public void onDestroy() { istanza = null; super.onDestroy(); }
 
     @Override
@@ -112,7 +169,11 @@ public class Importanti extends NotificationListenerService {
     private static String testo(Bundle x, String k) { CharSequence t = x.getCharSequence(k); return t == null ? "" : t.toString(); }
 
     private void valuta(StatusBarNotification s, RankingMap r) {
-        if (s == null || allerta(s) || !conf(this).optBoolean("attivo")) return;
+        if (s == null || allerta(s)) return;
+        if (!conf(this).optBoolean("attivo")) {
+            if (eChiamata(s.getNotification())) diarioChiamata(s, "Sempre raggiungibile spento o Cinema", false);
+            return;
+        }
         String pkg = s.getPackageName();
         Notification n = s.getNotification();
         if (pkg.startsWith("it.andreaecristina.casa") || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
@@ -120,18 +181,15 @@ public class Importanti extends NotificationListenerService {
         CharSequence tt = x.getCharSequence(Notification.EXTRA_TITLE);
         String titolo = tt == null ? "" : tt.toString();
 
-        if (Notification.CATEGORY_CALL.equals(n.category)) {
+        if (eChiamata(n)) {
             boolean arrivo = inArrivo(n, x);
             if (s.getKey().equals(chiamata)) { if (!arrivo) { chiamata = null; Suono.ferma(this); } return; }
-            if (!arrivo) return;
-            String nome = titolo;
-            if (Build.VERSION.SDK_INT >= 31) {
-                Person p = x.getParcelable("android.callPerson");
-                if (p != null && p.getName() != null && persona(this, titolo, null) == null) nome = p.getName().toString();
-            }
-            String chi = persona(this, nome, null);
-            if (chi == null || suonaGia(s, r, true)) return;
+            if (!arrivo) { diarioChiamata(s, "non sembra in arrivo", false); return; }
+            String chi = chiChiama(x);
+            if (chi == null) { diarioChiamata(s, "nome non fra quelli scelti", false); return; }
+            if (suonaGia(s, r, true)) { diarioChiamata(s, "suona già il telefono", false); return; }
             chiamata = s.getKey();
+            diarioChiamata(s, "riconosciuta" + (staParlando() ? ", ma c'è già una conversazione" : ""), true);
             diario(this, "chiamata di " + chi + " (" + pkg + ")");
             Suono.chiamata(this, chi);
             return;
@@ -168,11 +226,12 @@ public class Importanti extends NotificationListenerService {
     private boolean inArrivo(Notification n, Bundle x) {
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         int m = am == null ? AudioManager.MODE_NORMAL : am.getMode();
-        if (m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION) return false;
+        if (m == AudioManager.MODE_IN_CALL) return false;
         int tipo = x.getInt("android.callType", 0); // 1 = in arrivo, 2 = in corso, 3 = filtrata
         if (tipo != 0) return tipo == 1;
         if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return false;
-        return n.fullScreenIntent != null || (n.actions != null && n.actions.length >= 2);
+        // WhatsApp può mettere l'audio "in comunicazione" già mentre squilla: lì conta la schermata a tutto schermo della chiamata in arrivo
+        return n.fullScreenIntent != null || (m != AudioManager.MODE_IN_COMMUNICATION && n.actions != null && n.actions.length >= 2);
     }
 
     /** Il telefono la fa già sentire da solo? */

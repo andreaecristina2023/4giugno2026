@@ -2686,7 +2686,11 @@
   // ❤️ Sempre raggiungibile: chiamate e messaggi delle persone scelte suonano in ogni modo.
   // Lo fa A&C VPN (accesso alle notifiche: Play Protect lo blocca nelle app installate dal browser); qui si scelgono le persone.
   function importanti() {
-    return Object.assign({ attivo: true, persone: [{ nomi: 'Cri, Cristina', tel: '' }, { nomi: 'Mamma', tel: '' }] }, leggiLocale('aec.importanti', {}));
+    var iniziali = ['Cri, Cristina ***Vi***', 'Mamma, Mamma *'], vecchi = ['Cri, Cristina', 'Mamma'];
+    var c = Object.assign({ attivo: true, persone: iniziali.map(function (n) { return { nomi: n, tel: '' }; }) }, leggiLocale('aec.importanti', {}));
+    // i valori iniziali di prima non bastavano a riconoscere i nomi della rubrica; quelli scritti a mano restano
+    c.persone = c.persone.map(function (p, i) { return p.nomi === vecchi[i] ? Object.assign({}, p, { nomi: iniziali[i] }) : p; });
+    return c;
   }
   // la prima persona, se non ha un numero scritto a mano, usa quello di Cristina nei dati personali
   function confImportanti() {
@@ -2734,7 +2738,7 @@
         return '<div class="due"><label class="campo">Nome in rubrica<input type="text" name="imp-nomi-' + i + '" maxlength="80" value="' + esc(p.nomi) + '" placeholder="es. Mamma"></label>' +
           '<label class="campo">Telefono<input type="tel" name="imp-tel-' + i + '" maxlength="20" value="' + esc(p.tel) + '" placeholder="' + esc(i === 0 && ap ? ap.tel : '333…') + '"></label></div>';
       }).join('') +
-      '<p class="testo-muto prefisso-nota">Scrivi il nome proprio come sta in rubrica; più nomi con la virgola. I gruppi non contano.</p>' +
+      '<p class="testo-muto prefisso-nota">Scrivi il nome proprio come sta in rubrica; più nomi con la virgola. Asterischi ed emoji non contano. I gruppi non contano.</p>' +
       '<div class="azioni risc-azioni"><button class="btn secondario piccolo" type="button" data-imp-prova="messaggio">💬 Prova</button><button class="btn secondario piccolo" type="button" data-imp-prova="chiamata">📞 Prova</button><button class="btn piccolo" type="button" data-imp-guida hidden>Attiva</button></div></div>';
   }
   function collegaImportanti(f) {

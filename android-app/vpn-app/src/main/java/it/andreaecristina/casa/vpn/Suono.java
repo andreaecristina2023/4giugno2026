@@ -207,7 +207,9 @@ final class Suono {
         musica = !continuo && suMusica(c); // dopo chiudi(), che rimette il volume del canale di prima
         H.postDelayed(() -> { if (continuo) termina(c); else finito(c, chi); }, continuo ? 60000 : 30000); // chiudi() toglie i timer: niente code
         // durante una telefonata solo vibrazione
-        if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) { vibra(c, continuo); return; }
+        // (una chiamata WhatsApp che squilla può già risultare "in comunicazione": vale solo se c'è un'altra conversazione)
+        if (am == null || am.getMode() == AudioManager.MODE_IN_CALL
+            || (am.getMode() == AudioManager.MODE_IN_COMMUNICATION && (!continuo || Importanti.staParlando()))) { vibra(c, continuo); return; }
         if (continuo) { // volume, pausa, nome, poi suoneria e vibrazione insieme
             garantisci(c, am);
             scalda();

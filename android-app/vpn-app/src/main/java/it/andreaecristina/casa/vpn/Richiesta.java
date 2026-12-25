@@ -13,6 +13,7 @@ public class Richiesta extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String azione = i.getStringExtra("azione");
+        Importanti.risveglia(c); // ogni volta che si apre A&C
         if ("importanti".equals(azione)) { // persone che si devono sentire sempre
             String conf = i.getStringExtra("conf");
             VpnAutomatico.prefs(c).edit().putString("importanti", conf == null ? "{}" : conf).apply();

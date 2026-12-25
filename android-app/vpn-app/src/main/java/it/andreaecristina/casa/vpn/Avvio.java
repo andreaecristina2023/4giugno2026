@@ -31,6 +31,7 @@ public class Avvio extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Importanti.risveglia(this);
         int p = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 20, getResources().getDisplayMetrics()));
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -126,6 +127,8 @@ public class Avvio extends Activity {
             + "VPN adesso: " + (VpnAutomatico.vpnAttiva(this) ? "collegata" : "non collegata") + "\n"
             + "Esito: " + sp.getString("diag_esito", "-") + "\n"
             + "Sempre raggiungibile: " + ora(sp.getLong("diag_imp_ora", 0)) + " → " + sp.getString("diag_imp", "-") + "\n"
+            + "Ascolto notifiche: " + (Importanti.istanza != null ? "attivo" : "FERMO") + " dal " + ora(sp.getLong("diag_ascolto", 0)) + "\n"
+            + "Ultima chiamata nelle notifiche: " + ora(sp.getLong("diag_chiamata_ora", 0)) + " → " + sp.getString("diag_chiamata", "-") + "\n"
             + "Suffisso chiamate: " + ora(sp.getLong("diag_tasto_richiesta", 0)) + " → " + sp.getString("diag_tasto", "-") + "\n\n"
             + sp.getString("diag_schermata", ""));
         l.addView(d);
