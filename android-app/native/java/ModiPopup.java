@@ -143,6 +143,7 @@ public class ModiPopup extends Activity {
     }
 
     private static String descrizione(JSONObject m) {
+        if (ComandiTelefono.CINEMA.equals(m.optString("id"))) return "Tutto muto, anche Cri, Mamma e sveglie · 4 ore";
         String s = m.optString("suoneria", "");
         String out = "suona".equals(s) ? "Suona" : "vibra".equals(s) ? "Vibra" : "silenzio".equals(s) ? "Silenzio" : "";
         String d = m.optString("dnd", "");

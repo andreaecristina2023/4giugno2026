@@ -494,7 +494,9 @@ public class AudioModiPlugin extends Plugin {
     /** { azione: "importanti"|"prova_importanti"|"ferma_importanti", conf?: testo JSON, tipo?: "chiamata"|"messaggio" } */
     @PluginMethod
     public void importantiInvia(PluginCall call) {
-        ComandiTelefono.inviaImportanti(getContext(), call.getString("azione", "importanti"), call.getString("conf", null), call.getString("tipo", null));
+        String azione = call.getString("azione", "importanti");
+        if ("importanti".equals(azione)) ComandiTelefono.salvaImportanti(getContext(), call.getString("conf", null));
+        else ComandiTelefono.inviaImportanti(getContext(), azione, call.getString("conf", null), call.getString("tipo", null));
         call.resolve();
     }
 

@@ -23,12 +23,13 @@ public class TurnoAuto extends BroadcastReceiver {
 
     private static final String TAG = "TurnoAuto";
     static final String AZIONE = "it.andreaecristina.casa.TURNO_AUTO";
+    static final String FINE_CINEMA = "it.andreaecristina.casa.FINE_CINEMA";
 
     @Override
     public void onReceive(Context c, Intent intent) {
         // sveglia di inizio/fine turno, riavvio del telefono o aggiornamento dell'app
         final PendingResult pr = goAsync();
-        try { programma(c); } finally { pr.finish(); }
+        try { ComandiTelefono.controllaCinema(c); programma(c); } finally { pr.finish(); }
         // al riavvio o dopo un aggiornamento riprogrammo anche le sveglie del turnario
         if (!AZIONE.equals(intent.getAction())) SvegliaTurno.programma(c);
     }
@@ -96,6 +97,7 @@ public class TurnoAuto extends BroadcastReceiver {
             String chiave = "i:" + dentroInizio;
             if (!chiave.equals(fatto)) {
                 String prima = ComandiTelefono.modoAttivo(c);
+                if (ComandiTelefono.CINEMA.equals(prima)) prima = p.getString("cinemaPrima", ""); // a fine turno non si torna in Cinema
                 if (applica(c, conf, inTurno)) {
                     p.edit().putString("turnoAutoFatto", chiave).putString("turnoAutoPrima", inTurno.equals(prima) ? "" : prima).apply();
                 }

@@ -212,7 +212,80 @@ public final class ComandiTelefono {
     }
 
     static String modoAttivo(Context c) { return prefs(c).getString("modoAttivo", ""); }
-    static void segnaAttivo(Context c, String id) { prefs(c).edit().putString("modoAttivo", id == null ? "" : id).apply(); }
+    static void segnaAttivo(Context c, String id) {
+        String nuovo = id == null ? "" : id, prima = modoAttivo(c);
+        prefs(c).edit().putString("modoAttivo", nuovo).apply();
+        boolean entra = CINEMA.equals(nuovo), era = CINEMA.equals(prima);
+        if (!entra && !era) return;
+        if (entra) {
+            SharedPreferences.Editor e = prefs(c).edit().putLong("cinemaFine", System.currentTimeMillis() + DURATA_CINEMA);
+            if (!era) e.putString("cinemaPrima", prima);
+            e.apply();
+        } else prefs(c).edit().remove("cinemaFine").apply();
+        if (entra != era) mandaImportanti(c, entra);
+        programmaFineCinema(c);
+    }
+
+    // ---------- 🎬 Cinema: silenzio totale, anche per "Sempre raggiungibile" e per le sveglie del turnario ----------
+    static final String CINEMA = "cinema";
+    /** Se resta acceso per dimenticanza, dopo 4 ore torna da solo il modo di prima. */
+    static final long DURATA_CINEMA = 4 * 3600 * 1000L;
+
+    /** Cinema scelto e silenzio totale ancora in vigore (se è stato tolto a mano non vale più). */
+    static boolean cinema(Context c) { return CINEMA.equals(modoAttivo(c)) && "totale".equals(dnd(c)); }
+
+    /** Persone importanti: ricordo la configurazione dell'app e in Cinema mando ad A&C VPN "attivo: false". */
+    static void salvaImportanti(Context c, String conf) {
+        prefs(c).edit().putString("importantiConf", conf == null ? "{}" : conf).apply();
+        mandaImportanti(c, cinema(c));
+    }
+    private static void mandaImportanti(Context c, boolean muto) {
+        String conf = prefs(c).getString("importantiConf", null);
+        if (conf == null) return; // mai configurate su questo telefono
+        try {
+            JSONObject o = new JSONObject(conf);
+            if (muto) o.put("attivo", false);
+            inviaImportanti(c, "importanti", o.toString(), null);
+            if (muto) inviaImportanti(c, "ferma_importanti", null, null); // se sta già suonando smette
+        } catch (Exception e) { /* niente */ }
+    }
+
+    private static void programmaFineCinema(Context c) {
+        android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, 78, new Intent(c, TurnoAuto.class).setAction(TurnoAuto.FINE_CINEMA),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+        am.cancel(pi);
+        long fine = prefs(c).getLong("cinemaFine", 0);
+        if (fine <= 0) return;
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, fine, pi);
+        else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, fine, pi);
+    }
+
+    /** Allo scadere delle 4 ore (o al riavvio): rimette il modo di prima, oppure riprogramma la fine. */
+    static void controllaCinema(Context c) {
+        if (!CINEMA.equals(modoAttivo(c))) return;
+        if (System.currentTimeMillis() < prefs(c).getLong("cinemaFine", 0)) { programmaFineCinema(c); return; }
+        if (!cinema(c)) { segnaAttivo(c, ""); ComandiWidget.aggiornaTutti(c); return; } // già tolto a mano: non tocco i volumi
+        JSONObject modo = null, normale = null;
+        String prima = prefs(c).getString("cinemaPrima", "");
+        JSONArray modi = configurazione(c).optJSONArray("modi");
+        for (int i = 0; modi != null && i < modi.length(); i++) {
+            JSONObject m = modi.optJSONObject(i);
+            if (m == null) continue;
+            if (!prima.isEmpty() && prima.equals(m.optString("id"))) modo = m;
+            if ("normale".equals(m.optString("id"))) normale = m;
+        }
+        if (modo == null) modo = normale;
+        try {
+            if (modo == null) modo = new JSONObject().put("id", "normale").put("suoneria", "suona").put("dnd", "off");
+            // il modo di prima può non dire niente sul Non disturbare: il silenzio totale va comunque tolto
+            JSONObject m = new JSONObject(modo.toString());
+            if (m.optString("dnd", "").isEmpty()) m.put("dnd", "off");
+            applica(c, m);
+        } catch (Exception e) { segnaAttivo(c, ""); }
+        ComandiWidget.aggiornaTutti(c);
+    }
 
     static JSONObject stato(Context c) {
         ripristinaDns(c);

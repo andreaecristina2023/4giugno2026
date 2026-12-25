@@ -2169,7 +2169,9 @@
       { id: 'silenzioso', nome: 'Silenzioso', icona: '🔕', suoneria: 'silenzio', dnd: 'off', rotazione: '', volumi: v({ media: 0 }) },
       { id: 'musica', nome: 'Solo musica', icona: '🎵', suoneria: 'silenzio', dnd: 'off', rotazione: '', volumi: v({ media: 80 }) },
       // Non disturbare di Android con le eccezioni scelte nelle impostazioni del telefono (preferiti, chiamate ripetute, sveglie)
-      { id: 'nondisturbare', nome: 'Non disturbare', icona: '⛔', suoneria: '', dnd: 'priorita', rotazione: '', volumi: v({}) }
+      { id: 'nondisturbare', nome: 'Non disturbare', icona: '⛔', suoneria: '', dnd: 'priorita', rotazione: '', volumi: v({}) },
+      // Cinema: silenzio totale; la parte Android zittisce anche «Sempre raggiungibile» e le sveglie del turnario, e lo spegne dopo 4 ore
+      { id: 'cinema', nome: 'Cinema', icona: '🎬', suoneria: 'silenzio', dnd: 'totale', rotazione: '', volumi: v({ media: 0 }) }
     ];
   }
   function leggiLocale(k, def) { try { var x = localStorage.getItem(k); return x ? JSON.parse(x) : def; } catch (e) { return def; } }
@@ -2608,6 +2610,7 @@
   }
   function modoAttivo() { var id = leggiLocale('aec.modoAttivo', null); return modi().filter(function (m) { return m.id === id; })[0] || null; }
   function descriviModo(m) {
+    if (m.id === 'cinema' && m.dnd === 'totale') return 'Tutto muto, anche Sempre raggiungibile e sveglie · si spegne dopo 4 ore';
     var p = m.suoneria ? [SUONERIE[m.suoneria]] : [];
     if (m.dnd && m.dnd !== 'off') p.push('Non disturbare: ' + DND[m.dnd].toLowerCase());
     if (!p.length) p.push('Suoneria invariata');
@@ -2696,7 +2699,7 @@
   }
   function riquadroImportanti() {
     var c = importanti(), ap = altraPersona();
-    return '<div class="rotazione-rapida importanti"><span><b>❤️ Sempre raggiungibile</b><span class="testo-muto" id="imp-stato">Le loro chiamate e i messaggi suonano in ogni modo</span></span>' +
+    return '<div class="rotazione-rapida importanti"><span><b>❤️ Sempre raggiungibile</b><span class="testo-muto" id="imp-stato">Le loro chiamate e i messaggi suonano in ogni modo, tranne Cinema</span></span>' +
       '<span class="tipi due-tasti" role="group" aria-label="Sempre raggiungibile"><button type="button" data-imp="1" style="--c:var(--sangiovese)" aria-pressed="' + !!c.attivo + '">Sì</button><button type="button" data-imp="0" style="--c:var(--sangiovese)" aria-pressed="' + !c.attivo + '">No</button></span>' +
       c.persone.map(function (p, i) {
         return '<div class="due"><label class="campo">Nome in rubrica<input type="text" name="imp-nomi-' + i + '" maxlength="80" value="' + esc(p.nomi) + '" placeholder="es. Mamma"></label>' +
@@ -2714,7 +2717,7 @@
         var pronto = st.versione && st.notifiche && st.telefono;
         guida.hidden = !!pronto;
         box.querySelectorAll('[data-imp-prova]').forEach(function (b) { b.hidden = !st.versione; });
-        stato.textContent = !importanti().attivo ? 'Spento' : pronto ? 'Attivo: chiamate e messaggi suonano in ogni modo'
+        stato.textContent = !importanti().attivo ? 'Spento' : pronto ? 'Attivo: chiamate e messaggi suonano in ogni modo, tranne Cinema'
           : !st.versione ? 'Manca la nuova versione di A&C VPN' : !st.notifiche ? 'Manca l\'accesso alle notifiche' : 'Mancano i permessi per le telefonate';
       });
     }

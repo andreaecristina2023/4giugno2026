@@ -79,6 +79,7 @@ In alto, accanto all'ingranaggio, c'è il tasto dei **modi**: mostra il simbolo 
 | 🔕 Silenzioso | Silenzio, musica muta |
 | 🎵 Solo musica | Suoneria e notifiche in silenzio, musica all'80% |
 | ⛔ Non disturbare | Non disturbare "solo priorità" (le eccezioni sono quelle scelte nelle impostazioni del telefono), il resto com'è |
+| 🎬 Cinema | Silenzio totale: niente suoni né vibrazioni, nemmeno per «Sempre raggiungibile» e per le sveglie (quelle del turnario mostrano solo la schermata). Dopo 4 ore torna da solo il modo di prima |
 | ⛔ Non disturbare | Attiva il Non disturbare di Android con le eccezioni scelte nelle impostazioni del telefono (preferiti, chiamate ripetute, sveglie); Normale lo spegne |
 
 Ogni modo si può modificare (suoneria, Non disturbare, rotazione schermo, volumi di suoneria, notifiche, chiamate, musica e sveglia: senza spunta il volume non si tocca), eliminare o aggiungere ("Nuovo modo"). I modi sono salvati solo sul telefono: Andrea e Cristina hanno i propri. Sotto c'è l'interruttore rapido **Rotazione schermo** (automatica / bloccata).
