@@ -24,7 +24,8 @@ public class Richiesta extends BroadcastReceiver {
             if ("chiamata".equals(i.getStringExtra("tipo"))) Suono.chiamata(c, chi); else Suono.messaggio(c, chi);
             return;
         }
-        if ("ferma_importanti".equals(azione)) { Suono.ferma(c); return; }
+        if ("prova_allerta".equals(azione)) { Suono.allerta(c, "Alert comando"); return; }
+        if ("ferma_importanti".equals(azione)) { Suono.fermaTutto(c); return; }
         if ("tasto".equals(azione)) {
             String cifre = i.getStringExtra("cifre");
             long ritardo = i.getLongExtra("ritardo", 6000);

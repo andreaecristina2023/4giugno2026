@@ -139,8 +139,12 @@ public final class ComandiTelefono {
         JSONObject r = new JSONObject();
         try {
             PackageManager pm = c.getPackageManager();
-            boolean v;
-            try { pm.getServiceInfo(new ComponentName(PKG_VPN, IMPORTANTI), 0); v = true; } catch (Exception e) { v = false; }
+            boolean v, al = false;
+            try {
+                android.os.Bundle md = pm.getServiceInfo(new ComponentName(PKG_VPN, IMPORTANTI), PackageManager.GET_META_DATA).metaData;
+                v = true; al = md != null && md.getBoolean("allerta");
+            } catch (Exception e) { v = false; }
+            r.put("allerta", al);
             String s = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
             r.put("versione", v);
             r.put("notifiche", s != null && s.contains(PKG_VPN + "/" + IMPORTANTI));
@@ -244,7 +248,7 @@ public final class ComandiTelefono {
         if (conf == null) return; // mai configurate su questo telefono
         try {
             JSONObject o = new JSONObject(conf);
-            if (muto) o.put("attivo", false);
+            if (muto) o.put("attivo", false).remove("allerta");
             inviaImportanti(c, "importanti", o.toString(), null);
             if (muto) inviaImportanti(c, "ferma_importanti", null, null); // se sta già suonando smette
         } catch (Exception e) { /* niente */ }

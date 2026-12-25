@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -49,20 +50,114 @@ final class Suono {
     /** Suoneria in continuo finché si risponde, si rifiuta o smette (al massimo un minuto). */
     static void chiamata(Context c, String chi) {
         final Context a = c.getApplicationContext();
-        H.post(() -> { if (squilla) return; avvia(a, RingtoneManager.TYPE_RINGTONE, true, chi); });
+        H.post(() -> {
+            if (squilla) return;
+            if (allerta) allertaDopo = fraseAllerta; // la chiamata ha la precedenza, l'allerta si ripete dopo
+            avvia(a, RingtoneManager.TYPE_RINGTONE, true, chi);
+        });
     }
     static void messaggio(Context c, String chi) {
         final Context a = c.getApplicationContext();
-        H.post(() -> { if (squilla) return; avvia(a, RingtoneManager.TYPE_NOTIFICATION, false, chi); });
+        H.post(() -> { if (squilla) return; if (allerta) { messaggioDopo = chi; return; } avvia(a, RingtoneManager.TYPE_NOTIFICATION, false, chi); });
     }
     /** Messaggio letto: smette, ma non tocca una chiamata che squilla. */
     static void fermaMessaggio(Context c) {
         final Context a = c.getApplicationContext();
-        H.post(() -> { if (!squilla) chiudi(a); });
+        H.post(() -> { if (!squilla && !allerta) chiudi(a); });
     }
     static void ferma(Context c) {
         final Context a = c.getApplicationContext();
-        H.post(() -> chiudi(a));
+        H.post(() -> { if (!allerta) termina(a); }); // un'allerta si sente sempre fino in fondo
+    }
+    /** Cinema: smette tutto, anche quello in attesa. */
+    static void fermaTutto(Context c) {
+        final Context a = c.getApplicationContext();
+        H.post(() -> { allertaDopo = null; messaggioDopo = null; chiudi(a); });
+    }
+
+    // ---------- Allerta Comando: bip lungo, frase, bip ----------
+    private static boolean allerta = false, attendeVoce = false, secondoFatto = false;
+    private static String fraseAllerta, allertaDopo, messaggioDopo;
+    private static AudioTrack bip;
+    private static PowerManager.WakeLock sveglio;
+
+    static void allerta(Context c, String frase) {
+        final Context a = c.getApplicationContext();
+        H.post(() -> { if (squilla) { allertaDopo = frase; return; } avviaAllerta(a, frase); });
+    }
+
+    private static void avviaAllerta(Context c, String frase) {
+        chiudi(c);
+        allerta = true;
+        fraseAllerta = frase;
+        musica = suMusica(c);
+        try { // a schermo spento il processore non deve addormentarsi fra un suono e l'altro
+            sveglio = ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aec:allerta");
+            sveglio.acquire(20000);
+        } catch (Exception e) { sveglio = null; }
+        vibra(c, false);
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        // durante una telefonata solo vibrazione
+        if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) { H.postDelayed(() -> termina(c), 1500); return; }
+        voceAllerta(c, frase);
+        H.postDelayed(() -> { garantisci(c, am); scalda(); }, 650);
+        long bip1 = 650 + PAUSA;
+        H.postDelayed(() -> bip(1100), bip1);
+        H.postDelayed(() -> { attendeVoce = true; if (vocePronta) dici(frase); }, bip1 + 1250);
+        H.postDelayed(() -> secondoBip(c), bip1 + 1250 + 5000); // se la voce manca o si blocca
+    }
+
+    private static void voceAllerta(Context c, String frase) {
+        final TextToSpeech[] questa = new TextToSpeech[1];
+        try {
+            questa[0] = new TextToSpeech(c, esito -> H.post(() -> {
+                if (voce == null || voce != questa[0]) return;
+                if (esito != TextToSpeech.SUCCESS) { Importanti.diario(c, "voce non disponibile"); return; }
+                voce.setLanguage(Locale.ITALIAN);
+                voce.setAudioAttributes(new AudioAttributes.Builder().setUsage(musica ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                voce.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { }
+                    @Override public void onDone(String id) { H.post(() -> { if (voce == questa[0]) secondoBip(c); }); }
+                    @Override public void onError(String id) { H.post(() -> { if (voce == questa[0]) secondoBip(c); }); }
+                });
+                vocePronta = true;
+                if (attendeVoce) dici(frase);
+            }));
+            voce = questa[0];
+        } catch (Exception e) { voce = null; }
+    }
+
+    private static void secondoBip(Context c) {
+        if (!allerta || secondoFatto) return;
+        secondoFatto = true;
+        bip(600);
+        H.postDelayed(() -> termina(c), 1000);
+    }
+
+    /** Un bip di 1 kHz, con inizio e fine sfumati per non fare "clic". */
+    private static void bip(int ms) {
+        try {
+            if (bip != null) { bip.release(); bip = null; }
+            int hz = 44100, n = hz * ms / 1000, r = hz / 100;
+            short[] onda = new short[n];
+            for (int i = 0; i < n; i++) {
+                double t = 2 * Math.PI * 1000 * i / hz, v = 0.8 * Math.sin(t) + 0.15 * Math.sin(3 * t);
+                onda[i] = (short) (v * 30000 * Math.min(1.0, Math.min(i, n - 1 - i) / (double) r));
+            }
+            bip = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(musica ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(n * 2).build();
+            bip.write(onda, 0, n);
+            bip.play();
+        } catch (Exception e) { /* resta la voce */ }
+    }
+
+    /** Chiude e fa partire quello che era rimasto in attesa (prima l'allerta, poi il messaggio). */
+    private static void termina(Context c) {
+        chiudi(c);
+        if (allertaDopo != null) { String f = allertaDopo; allertaDopo = null; H.postDelayed(() -> avviaAllerta(c, f), 500); }
+        else if (messaggioDopo != null) { String m = messaggioDopo; messaggioDopo = null; H.postDelayed(() -> avvia(c, RingtoneManager.TYPE_NOTIFICATION, false, m), 500); }
     }
 
     /** Suono dei messaggi scelto per questa persona (può non esistere). */
@@ -110,7 +205,7 @@ final class Suono {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         squilla = continuo;
         musica = !continuo && suMusica(c); // dopo chiudi(), che rimette il volume del canale di prima
-        H.postDelayed(() -> { if (continuo) chiudi(c); else finito(c, chi); }, continuo ? 60000 : 30000); // chiudi() toglie i timer: niente code
+        H.postDelayed(() -> { if (continuo) termina(c); else finito(c, chi); }, continuo ? 60000 : 30000); // chiudi() toglie i timer: niente code
         // durante una telefonata solo vibrazione
         if (am == null || am.getMode() == AudioManager.MODE_IN_CALL || am.getMode() == AudioManager.MODE_IN_COMMUNICATION) { vibra(c, continuo); return; }
         if (continuo) { // volume, pausa, nome, poi suoneria e vibrazione insieme
@@ -218,6 +313,9 @@ final class Suono {
     private static void chiudi(Context c) {
         H.removeCallbacksAndMessages(null);
         squilla = false;
+        allerta = false; attendeVoce = false; secondoFatto = false;
+        if (bip != null) { bip.release(); bip = null; }
+        if (sveglio != null) { try { if (sveglio.isHeld()) sveglio.release(); } catch (Exception e) { /* scaduto */ } sveglio = null; }
         if (player != null) { try { player.stop(); } catch (Exception e) { /* già fermo */ } player.release(); player = null; }
         vocePronta = false;
         suonoFinito = false;

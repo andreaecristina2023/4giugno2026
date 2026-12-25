@@ -23,6 +23,12 @@ final class Persone {
         return false;
     }
 
+    /** Il titolo della notifica contiene il nome della chat, senza badare a maiuscole, spazi e trattini. */
+    static boolean stessaChat(String visto, String chat) {
+        String v = nome(visto).replace(" ", ""), c = nome(chat).replace(" ", "");
+        return !c.isEmpty() && v.contains(c);
+    }
+
     /** Uguali le ultime 9 cifre: +39 333 1234567 = 3331234567. */
     static boolean stessoNumero(String a, String b) {
         String x = a == null ? "" : a.replaceAll("[^0-9]", ""), y = b == null ? "" : b.replaceAll("[^0-9]", "");

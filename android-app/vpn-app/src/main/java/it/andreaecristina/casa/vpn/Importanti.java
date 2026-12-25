@@ -86,8 +86,33 @@ public class Importanti extends NotificationListenerService {
         else if (s.getKey().equals(messaggioSuona)) { messaggioSuona = null; if (chiamata == null) Suono.fermaMessaggio(this); } // letto: smette
     }
 
+    /** Allerta Comando: ogni messaggio nuovo della chat Telegram scelta fa bip, frase, bip. True se la notifica è di quella chat. */
+    private boolean allerta(StatusBarNotification s) {
+        JSONObject a = conf(this).optJSONObject("allerta");
+        if (a == null || !a.optBoolean("attivo")) return false;
+        String pkg = s.getPackageName();
+        if (!pkg.contains("telegram") && !pkg.contains("challegram")) return false;
+        Notification n = s.getNotification();
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;
+        Bundle x = n.extras;
+        String chat = a.optString("chat");
+        if (!Persone.stessaChat(testo(x, Notification.EXTRA_TITLE), chat) && !Persone.stessaChat(testo(x, "android.conversationTitle"), chat)) return false;
+        long quando = n.when > 0 ? n.when : s.getPostTime();
+        Parcelable[] mess = x.getParcelableArray("android.messages");
+        if (mess != null && mess.length > 0 && mess[mess.length - 1] instanceof Bundle) quando = ((Bundle) mess[mess.length - 1]).getLong("time", quando);
+        // Telegram ripubblica la stessa notifica: suona solo un messaggio nuovo, anche se arriva con un po' di ritardo
+        Long prima = visti.get(s.getKey());
+        if ((prima != null && quando <= prima) || System.currentTimeMillis() - quando > 30 * 60000L) return true;
+        if (visti.size() > 100) visti.clear();
+        visti.put(s.getKey(), quando);
+        diario(this, "allerta (" + pkg + ")");
+        Suono.allerta(this, a.optString("frase", "Alert comando"));
+        return true;
+    }
+    private static String testo(Bundle x, String k) { CharSequence t = x.getCharSequence(k); return t == null ? "" : t.toString(); }
+
     private void valuta(StatusBarNotification s, RankingMap r) {
-        if (s == null || !conf(this).optBoolean("attivo")) return;
+        if (s == null || allerta(s) || !conf(this).optBoolean("attivo")) return;
         String pkg = s.getPackageName();
         Notification n = s.getNotification();
         if (pkg.startsWith("it.andreaecristina.casa") || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;

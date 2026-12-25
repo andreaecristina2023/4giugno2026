@@ -2691,7 +2691,36 @@
   // la prima persona, se non ha un numero scritto a mano, usa quello di Cristina nei dati personali
   function confImportanti() {
     var c = importanti(), ap = altraPersona();
-    return { attivo: !!c.attivo, persone: c.persone.map(function (p, i) { return { nomi: p.nomi, tel: p.tel || (i === 0 && ap ? ap.tel : '') }; }).filter(function (p) { return p.nomi || p.tel; }) };
+    return { attivo: !!c.attivo, allerta: allertaComando(), persone: c.persone.map(function (p, i) { return { nomi: p.nomi, tel: p.tel || (i === 0 && ap ? ap.tel : '') }; }).filter(function (p) { return p.nomi || p.tel; }) };
+  }
+  // 🚨 Allerta Comando: ogni messaggio nuovo della chat Telegram fa bip, «Alert comando», bip (lo fa A&C VPN)
+  function allertaComando() { return Object.assign({ attivo: true, chat: 'AllertaComando-FC', frase: 'Alert comando' }, leggiLocale('aec.allerta', {})); }
+  function riquadroAllerta() {
+    var a = allertaComando();
+    return '<div class="rotazione-rapida allerta-comando"><span><b>🚨 Allerta Comando</b><span class="testo-muto" id="all-stato">Suona a ogni messaggio di ' + esc(a.chat) + '</span></span>' +
+      '<span class="tipi due-tasti" role="group" aria-label="Allerta Comando"><button type="button" data-all="1" style="--c:var(--sangiovese)" aria-pressed="' + !!a.attivo + '">Sì</button><button type="button" data-all="0" style="--c:var(--sangiovese)" aria-pressed="' + !a.attivo + '">No</button></span>' +
+      '<div class="azioni risc-azioni"><button class="btn secondario piccolo" type="button" data-all-prova hidden>🚨 Prova</button><button class="btn piccolo" type="button" data-all-guida hidden>Attiva</button></div></div>';
+  }
+  function collegaAllerta(f) {
+    var box = $('.allerta-comando', f); if (!box) return;
+    var stato = $('#all-stato', box), prova = $('[data-all-prova]', box), guida = $('[data-all-guida]', box), st = {};
+    function mostra() {
+      Native.audio.importantiStato().then(function (s) {
+        st = s || {};
+        var a = allertaComando(), pronto = st.allerta && st.notifiche;
+        prova.hidden = !st.allerta; guida.hidden = !!pronto;
+        stato.textContent = !a.attivo ? 'Spenta' : pronto ? 'Attiva: suona a ogni messaggio di ' + a.chat + ', in ogni modo tranne Cinema'
+          : !st.allerta ? 'Manca la nuova versione di A&C VPN' : 'Manca l\'accesso alle notifiche';
+      });
+    }
+    box.querySelectorAll('[data-all]').forEach(function (b) { b.onclick = function () {
+      box.querySelectorAll('[data-all]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      scriviLocale('aec.allerta', Object.assign(leggiLocale('aec.allerta', {}), { attivo: b.dataset.all === '1' }));
+      mandaImportanti(); mostra();
+    }; });
+    prova.onclick = function () { Native.audio.importantiInvia('prova_allerta').catch(function (e) { toast(e.message || 'Prova non riuscita'); }); };
+    guida.onclick = function () { guidaImportanti(Object.assign({}, st, { versione: st.versione && st.allerta })); };
+    mostra();
   }
   function mandaImportanti() {
     if (!Native.isApp || !isAndrea()) return Promise.resolve();
@@ -2795,7 +2824,7 @@
           '<span class="modo-icona" aria-hidden="true">' + esc(m.icona) + '</span><span><span class="titolo">' + esc(m.nome) + '</span><span class="meta">' + esc(descriviModo(m)) + '</span></span></button>' +
           '<button type="button" class="btn icona" data-modifica-modo="' + esc(m.id) + '" aria-label="Modifica ' + esc(m.nome) + '">✎</button></li>';
       }).join('') + '</ul>' +
-      (Native.isApp && isAndrea() ? riquadroImportanti() : '') +
+      (Native.isApp && isAndrea() ? riquadroImportanti() + riquadroAllerta() : '') +
       (isAndrea() ? (function () {
         var ta = turnoAuto(), opz = function (sel, extra) { return extra + lista.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.icona + ' ' + m.nome) + '</option>'; }).join(''); };
         return '<div class="rotazione-rapida turno-auto"><span><b>🚒 Modo automatico nei turni</b><span class="testo-muto">' + esc(testoProssimoTurno()) + '</span></span>' +
@@ -2838,7 +2867,7 @@
       f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.schedaTab === nome)); b.setAttribute('aria-selected', String(b.dataset.schedaTab === nome)); });
     }
     f.querySelectorAll('[data-scheda-tab]').forEach(function (b) { b.onclick = function () { scheda(b.dataset.schedaTab); }; });
-    collegaImportanti(f);
+    collegaImportanti(f); collegaAllerta(f);
     // 🎧 Ascolta insieme (Spotify di entrambi, collegati allo script)
     var insBox = $('#ins-tasti', f);
     if (insBox) {
