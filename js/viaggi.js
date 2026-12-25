@@ -33,6 +33,17 @@ var Viaggi = (function () {
   function fileAB64(file) {
     return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1]); }; r.onerror = function () { ko(r.error); }; r.readAsDataURL(file); });
   }
+  // rimpicciolisce le foto grandi prima dell'invio (il codice resta leggibile); se non riesce usa il file originale
+  function riduciFoto(file) {
+    if (!/^image\//.test(file.type) || /svg|gif/.test(file.type) || file.size < 600 * 1024 || !window.createImageBitmap) return Promise.resolve(file);
+    return createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (im) {
+      var k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      if (im.close) im.close();
+      return new Promise(function (ok) { c.toBlob(function (b) { ok(b && b.size < file.size ? new File([b], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.88); });
+    }).catch(function () { return file; });
+  }
   function peso(n) { n = +n || 0; return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 
   // ---------- allegati: elenco, caricamento, apertura ----------
@@ -65,12 +76,14 @@ var Viaggi = (function () {
   }
   // carica i file e li aggiunge alla lista; item già in memoria (non ancora salvato se 'salva' è false)
   function allega(item, ctx, files, salva, opz) {
+    var avvisa = function (t, errore) { ui.toast(t); if (opz && opz.stato) opz.stato(t, !!errore); };
     files = Array.prototype.slice.call(files || []);
     if (!files.length) return Promise.resolve();
-    if (!Store.configurato()) { ui.toast('Per gli allegati serve il collegamento al foglio (Impostazioni)'); return Promise.resolve(); }
+    if (!Store.configurato()) { avvisa('Per gli allegati serve il collegamento al foglio (Impostazioni)', true); return Promise.resolve(); }
+    if (opz && opz.riduci) return Promise.all(files.map(riduciFoto)).then(function (l) { return allega(item, ctx, l, salva, Object.assign({}, opz, { riduci: false })); });
     var troppo = files.filter(function (f) { return f.size > MAX_MB * 1048576; });
-    if (troppo.length) { ui.toast('File troppo grande (massimo ' + MAX_MB + ' MB): ' + troppo[0].name); files = files.filter(function (f) { return troppo.indexOf(f) < 0; }); }
-    ui.toast('Carico ' + (files.length === 1 ? 'l\'allegato' : files.length + ' allegati') + '…');
+    if (troppo.length) { avvisa('File troppo grande (massimo ' + MAX_MB + ' MB): ' + troppo[0].name, true); files = files.filter(function (f) { return troppo.indexOf(f) < 0; }); if (!files.length) return Promise.resolve(); }
+    avvisa('Carico ' + (files.length === 1 ? 'l\'allegato' : files.length + ' allegati') + '…');
     return files.reduce(function (p, f) {
       return p.then(function () {
         return fileAB64(f).then(function (b64) {
@@ -85,7 +98,7 @@ var Viaggi = (function () {
       if (salva) Store.upsert(item);
       ui.toast('Allegato salvato');
     }).catch(function (e) {
-      ui.toast('Allegato non caricato: ' + (e.message === 'Failed to fetch' ? 'nessuna connessione' : e.message));
+      avvisa('Allegato non caricato: ' + (e.message === 'Failed to fetch' ? 'nessuna connessione' : e.message), true);
     });
   }
   function togli(item, ctx, id, salva) {

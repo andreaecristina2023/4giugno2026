@@ -811,3 +811,15 @@ h2 small:not(:empty) { margin-left: 0; padding-left: 6px; }
 .rotazione-rapida.importanti { margin-bottom: 8px; }
 .rotazione-rapida.importanti > .due, .rotazione-rapida.importanti > .prefisso-nota { grid-column: 1 / -1; margin: 0; }
 .passi li { overflow-wrap: anywhere; }
+
+/* Wallet: gruppi per tipo, apribili con un tocco */
+.wallet-gruppo { margin-bottom: 12px; }
+.wallet-gruppo > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 54px; box-sizing: border-box; padding: 10px 16px; background: var(--superficie); border: 1.5px solid var(--confine); border-radius: 14px; cursor: pointer; font-size: 17px; }
+.wallet-gruppo > summary::-webkit-details-marker { display: none; }
+.wallet-gruppo > summary small { margin-left: auto; color: var(--muschio); font-size: 15px; }
+.wallet-gruppo > summary::after { content: '›'; font-size: 24px; line-height: 1; color: var(--muschio); transition: transform .15s; }
+.wallet-gruppo[open] > summary::after { transform: rotate(90deg); }
+.wallet-gruppo > .wallet-griglia { margin-top: 12px; }
+.stato-foto { margin: 6px 0 0; font-weight: 700; color: var(--muschio); }
+.stato-foto:empty { display: none; }
+.stato-foto.errore { color: var(--sangiovese); }

@@ -594,7 +594,11 @@
     foglio.showModal();
   }
   // ---------- wallet: carte fedeltà, check-in e pagamento ----------
-  var CATEGORIE_CARTA = ['Fedeltà', 'Check-in', 'Pagamento'];
+  var CATEGORIE_CARTA = ['Fedeltà', 'Biglietti', 'Check-in', 'Pagamento'];
+  var ICONE_CARTA = { 'Fedeltà': '🏷', 'Biglietti': '🎟', 'Check-in': '🎫', 'Pagamento': '💳' };
+  function iconaCarta(cat) { return ICONE_CARTA[cat] || '🗂'; }
+  // gruppi del Wallet aperti su questo telefono
+  function apriGruppoWallet(cat, aperto) { var g = leggiLocale('casa.walletGruppi', {}); g[cat] = aperto; scriviLocale('casa.walletGruppi', g); }
   function catCarta(c) { return c && c.categoria && c.categoria !== '__pers__' ? c.categoria : 'Fedeltà'; }
   var COLORI_CORNICE = ['', '#2F6DB5', '#2E8B57', '#E3B505', '#D7263D', '#8A5A2B', '#7D4FA8', '#1E7F8C'];
   // colore e bordo attorno al codice (foto) della carta; senza colore nessuna cornice
@@ -629,18 +633,20 @@
     var carte = Store.lista().filter(function (v) { return v.tipo === 'carta'; });
     var h = testata('Wallet', carte.length ? carte.length + (carte.length === 1 ? ' carta' : ' carte') : 'Carte e biglietti');
     var catCarte = CATEGORIE_CARTA.concat(carte.map(catCarta).filter(function (x, i, a) { return CATEGORIE_CARTA.indexOf(x) < 0 && a.indexOf(x) === i; }));
+    var aperti = leggiLocale('casa.walletGruppi', {});
     catCarte.forEach(function (cat) {
       var gruppo = carte.filter(function (c) { return catCarta(c) === cat; }).sort(function (a, b) { return (a.titolo || '').localeCompare(b.titolo || ''); });
       if (!gruppo.length) return;
-      h += '<h2>' + cat + ' <small>' + gruppo.length + '</small></h2><div class="wallet-griglia">' + gruppo.map(function (c) {
+      h += '<details class="wallet-gruppo" data-gruppo="' + esc(cat) + '"' + (aperti[cat] ? ' open' : '') + '><summary><span aria-hidden="true">' + iconaCarta(cat) + '</span><b>' + esc(cat) + '</b><small>' + gruppo.length + '</small></summary><div class="wallet-griglia">' + gruppo.map(function (c) {
         var pf = (c.allegati || []).filter(function (a) { return /^image\//.test(a.mime || ''); })[0];
-        return '<button type="button" class="carta-wallet" data-carta-apri="' + esc(c.id) + '">' + (pf ? '<img class="carta-miniatura"' + cornicStyle(c.cornice) + ' data-anteprima="' + esc(pf.id) + '" data-mime="' + esc(pf.mime) + '" alt="" src="">' : (c.codice && cat !== 'Pagamento' ? '<span class="carta-qr-mini"' + cornicStyle(c.cornice) + '><span class="carta-qr-bianco">' + barcodeCarta(c.codice, c.formato) + '</span></span>' : '<span class="carta-vuota">' + (cat === 'Check-in' ? '🎫' : cat === 'Pagamento' ? '💳' : '🏷') + '</span>')) +
+        return '<button type="button" class="carta-wallet" data-carta-apri="' + esc(c.id) + '">' + (pf ? '<img class="carta-miniatura"' + cornicStyle(c.cornice) + ' data-anteprima="' + esc(pf.id) + '" data-mime="' + esc(pf.mime) + '" alt="" src="">' : (c.codice && cat !== 'Pagamento' ? '<span class="carta-qr-mini"' + cornicStyle(c.cornice) + '><span class="carta-qr-bianco">' + barcodeCarta(c.codice, c.formato) + '</span></span>' : '<span class="carta-vuota">' + iconaCarta(cat) + '</span>')) +
           '<strong>' + esc(c.titolo || 'Carta') + '</strong>' + (c.codice && cat !== 'Pagamento' ? '<small>' + esc(c.codice) + '</small>' : '') + '</button>';
-      }).join('') + '</div>';
+      }).join('') + '</div></details>';
     });
     if (!carte.length) h += '<div class="vuoto">Nessuna carta. Aggiungi le carte fedeltà del supermercato con il codice a barre, i biglietti del check-in o le carte di pagamento (solo nome e banca).</div>';
     h += '<div class="azioni"><button class="btn" type="button" data-carta-nuova>+ Nuova carta o biglietto</button></div>';
     vista.innerHTML = h;
+    vista.querySelectorAll('.wallet-gruppo').forEach(function (d) { d.ontoggle = function () { apriGruppoWallet(d.dataset.gruppo, d.open); }; });
     Viaggi.anteprime(vista);
   }
   function apriCartaDettaglio(id) {
@@ -702,8 +708,15 @@
     c.categoria = catCarta(c);
     c.allegati = c.allegati || [];
     var wrap = { carta: [c] }, ctx = 'wallet|carta|' + c.id, form = null;
+    var invii = 0, daSalvare = false, statoFoto = '', erroreFoto = false;
+    function mostraStato(t, errore) { statoFoto = t; erroreFoto = !!errore; var p = form && form.querySelector('[data-stato-foto]'); if (p) { p.textContent = t; p.classList.toggle('errore', erroreFoto); } }
     foglio.classList.remove('visore');
-    function snap() { if (!form) return; c.titolo = form.titolo.value.trim(); if (form.categoria.value !== '__pers__') c.categoria = form.categoria.value || c.categoria; c.codice = form.codice.value.trim(); c.note = form.note.value; c.docRif = form.docRif.value; c.cornice = form.cornice ? form.cornice.value : (c.cornice || ''); c.formato = form.formato ? form.formato.value : (c.formato || ''); }
+    function snap() { if (!form) return; c.titolo = form.titolo.value.trim(); if (form.categoria.value !== '__pers__') c.categoria = form.categoria.value || c.categoria; if (form.codice) c.codice = form.codice.value.trim(); c.note = form.note.value; c.docRif = form.docRif.value; c.cornice = form.cornice ? form.cornice.value : (c.cornice || ''); c.formato = form.formato ? form.formato.value : (c.formato || ''); }
+    function salva() {
+      apriGruppoWallet(catCarta(c), true);
+      Store.upsert({ id: c.id, tipo: 'carta', titolo: c.titolo, categoria: c.categoria, codice: c.categoria === 'Pagamento' ? '' : c.codice, note: c.note, allegati: c.allegati, docRif: c.docRif || '', cornice: c.cornice || '', formato: c.formato || '' });
+      foglio.close(); toast(id ? 'Carta salvata' : 'Carta aggiunta');
+    }
     function disegna() {
       foglio.innerHTML = '<form method="dialog" id="form-carta"><div class="maniglia"></div><h3 id="foglio-titolo">' + (id ? 'Modifica' : 'Nuova carta') + '</h3><div class="campi">' +
         '<label class="campo">Nome<input type="text" name="titolo" required maxlength="60" value="' + esc(c.titolo) + '" placeholder="Es. Esselunga, Imbarco Volo BLQ"></label>' +
@@ -713,7 +726,7 @@
         '<label class="campo">Note<textarea name="note" rows="3" maxlength="500">' + esc(c.note) + '</textarea></label>' +
         '<label class="campo">Documento collegato<span class="aiuto">Un documento da «I miei dati»: le sue foto si vedono anche qui.</span><select name="docRif">' + Viaggi.opzioniDocumenti(c.docRif, 'Nessun documento') + '</select></label>' +
         '<fieldset class="campo colore-campo"><legend>Colore e bordo del codice</legend><div class="colori">' + COLORI_CORNICE.map(function (col) { return '<label class="colore-pallino" style="--c:' + (col || '#8A9A90') + '"><input type="radio" name="cornice" value="' + col + '"' + ((c.cornice || '') === col ? ' checked' : '') + '><span>' + (col ? '' : 'Nessuno') + '</span></label>'; }).join('') + '</div></fieldset>' +
-        '<div class="campo"><span>Foto</span><span class="aiuto">Foto del codice a barre o del biglietto, da mostrare alla cassa o al gate.</span>' + Viaggi.htmlAllegati(c.allegati, ctx, 'Aggiungi foto') + '<div id="scelta-carta"></div></div>' +
+        '<div class="campo"><span>Foto</span><span class="aiuto">Foto del codice a barre o del biglietto, da mostrare alla cassa o al gate.</span>' + Viaggi.htmlAllegati(c.allegati, ctx, 'Aggiungi foto') + '<p class="stato-foto' + (erroreFoto ? ' errore' : '') + '" data-stato-foto role="status">' + esc(statoFoto) + '</p></div>' +
         '<div class="azioni"><button class="btn" type="submit">Salva</button><button class="btn secondario" type="button" data-chiudi>Annulla</button>' + (id ? '<button class="btn pericolo" type="button" data-elimina style="margin-left:auto">Elimina</button>' : '') + '</div></div></form>';
       form = $('#form-carta', foglio);
       form.categoria.onchange = function () { snap(); disegna(); };
@@ -729,7 +742,18 @@
         if (window.confirm('Togliere questa foto? Il file va nel cestino di Drive.')) { snap(); Viaggi.togli(wrap, ctx, idAll, false); disegna(); }
       }; });
       var inp = form.querySelector('[data-allega]');
-      if (inp) inp.onchange = function () { snap(); Viaggi.allega(wrap, ctx, inp.files, false).then(disegna); };
+      if (inp) inp.onchange = function () {
+        if (!inp.files.length) return;
+        snap(); invii++; mostraStato('Carico la foto…');
+        Viaggi.allega(wrap, ctx, inp.files, false, { riduci: true, stato: mostraStato }).then(function () {
+          invii--;
+          if (!form.isConnected || !foglio.open) return; // foglio chiuso nel frattempo
+          snap();
+          if (!invii && !erroreFoto) statoFoto = '';
+          if (!invii && daSalvare) { daSalvare = false; if (!erroreFoto) { salva(); return; } }
+          disegna();
+        });
+      };
       var bInq = form.querySelector('[data-inquadra-codice]');
       if (bInq) bInq.onclick = function () {
         snap();
@@ -739,8 +763,8 @@
       form.onsubmit = function (e) {
         e.preventDefault(); snap();
         if (!c.titolo) { form.titolo.focus(); return; }
-        Store.upsert({ id: c.id, tipo: 'carta', titolo: c.titolo, categoria: c.categoria, codice: c.categoria === 'Pagamento' ? '' : c.codice, note: c.note, allegati: c.allegati, docRif: c.docRif || '', cornice: c.cornice || '', formato: c.formato || '' });
-        foglio.close(); toast(id ? 'Carta salvata' : 'Carta aggiunta');
+        if (invii) { daSalvare = true; mostraStato('Carico la foto… poi salvo la carta da solo.'); return; }
+        salva();
       };
     }
     disegna();
