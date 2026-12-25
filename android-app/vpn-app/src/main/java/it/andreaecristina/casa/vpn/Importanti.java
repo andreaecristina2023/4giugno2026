@@ -103,17 +103,30 @@ public class Importanti extends NotificationListenerService {
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         Notification n = s.getNotification();
         String riga = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ITALY).format(new java.util.Date()) + " " + s.getPackageName() + ": " + esito
-            + " [tipo " + n.extras.getInt("android.callType", 0) + ", audio " + (am == null ? "?" : am.getMode()) + (n.fullScreenIntent != null ? ", schermo" : "") + "]";
+            + " [tipo " + n.extras.getInt("android.callType", 0) + ", audio " + (am == null ? "?" : am.getMode()) + (n.fullScreenIntent != null ? ", schermo" : "")
+            + (n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) ? ", cronometro" : "") + ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 ? ", riepilogo" : "")
+            + ", tasti " + (n.actions == null ? 0 : n.actions.length) + (n.category == null ? "" : ", " + n.category)
+            + (eMessaggio(n) ? "" : ", " + Persone.paroleChiamata(testi(n.extras))) + "]";
         String[] prima = VpnAutomatico.prefs(this).getString("diag_chiamate", "").split("\n");
         StringBuilder t = new StringBuilder(riga);
-        for (int i = 0; i < prima.length && i < 7; i++) if (!prima[i].isEmpty()) t.append('\n').append(prima[i]);
+        for (int i = 0; i < prima.length && i < 11; i++) if (!prima[i].isEmpty()) t.append('\n').append(prima[i]);
         VpnAutomatico.prefs(this).edit().putString("diag_chiamate", t.toString()).apply();
     }
 
     private static boolean eChiamata(Notification n) { return Notification.CATEGORY_CALL.equals(n.category) || n.extras.getInt("android.callType", 0) != 0; }
     private static boolean eChiamata(StatusBarNotification s) {
-        // WhatsApp apre la schermata a tutto schermo solo per le chiamate in arrivo
-        return eChiamata(s.getNotification()) || (s.getPackageName().startsWith("com.whatsapp") && s.getNotification().fullScreenIntent != null);
+        // WhatsApp apre la schermata a tutto schermo solo per le chiamate in arrivo; altrimenti lo dice il testo
+        return eChiamata(s.getNotification()) || (whatsapp(s) && !eMessaggio(s.getNotification())
+            && (s.getNotification().fullScreenIntent != null || Persone.diceInArrivo(testi(s.getNotification().extras))));
+    }
+    private static boolean whatsapp(StatusBarNotification s) { return s.getPackageName().startsWith("com.whatsapp"); }
+    private static boolean eMessaggio(Notification n) {
+        Parcelable[] m = n.extras.getParcelableArray("android.messages");
+        return Notification.CATEGORY_MESSAGE.equals(n.category) || (m != null && m.length > 0);
+    }
+    /** Testi brevi della notifica (non dei messaggi: vedi eMessaggio). */
+    private static String testi(Bundle x) {
+        return testo(x, Notification.EXTRA_TITLE) + " " + testo(x, Notification.EXTRA_TEXT) + " " + testo(x, Notification.EXTRA_SUB_TEXT) + " " + testo(x, "android.bigText") + " " + testo(x, "android.verificationText");
     }
 
     /** C'è già una conversazione in corso (un'altra notifica di chiamata, non quella che squilla)? */
@@ -124,7 +137,9 @@ public class Importanti extends NotificationListenerService {
             for (StatusBarNotification x : s.getActiveNotifications()) {
                 if (x.getKey().equals(s.chiamata) || !eChiamata(x.getNotification())) continue;
                 Bundle b = x.getNotification().extras;
-                if (b.getInt("android.callType", 0) == 2 || b.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return true;
+                boolean stessaApp = s.chiamata != null && s.chiamata.contains("|" + x.getPackageName() + "|");
+                // la stessa app può avere due notifiche mentre squilla: lì vale solo il cronometro
+                if ((!stessaApp && b.getInt("android.callType", 0) == 2) || b.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return true;
             }
         } catch (Exception e) { /* niente */ }
         return false;
@@ -196,13 +211,16 @@ public class Importanti extends NotificationListenerService {
         }
         String pkg = s.getPackageName();
         Notification n = s.getNotification();
-        if (pkg.startsWith("it.andreaecristina.casa") || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        if (pkg.startsWith("it.andreaecristina.casa")) return;
+        // tutto quello che WhatsApp pubblica oltre ai messaggi, per capire come segnala uno squillo
+        if (whatsapp(s) && !eChiamata(s) && !eMessaggio(n)) diarioChiamata(s, "altra notifica");
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 && !eChiamata(s)) return;
         Bundle x = n.extras;
         CharSequence tt = x.getCharSequence(Notification.EXTRA_TITLE);
         String titolo = tt == null ? "" : tt.toString();
 
         if (eChiamata(s)) {
-            boolean arrivo = inArrivo(n, x);
+            boolean arrivo = inArrivo(n, x) || (whatsapp(s) && Persone.diceInArrivo(testi(x)));
             if (s.getKey().equals(chiamata)) { if (!arrivo) { chiamata = null; Suono.ferma(this); } return; }
             if (!arrivo) { diarioChiamata(s, "non sembra in arrivo"); return; }
             String chi = chiChiama(x);

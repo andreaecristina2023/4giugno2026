@@ -35,6 +35,19 @@ final class Persone {
         return !c.isEmpty() && v.contains(c);
     }
 
+    private static final java.util.regex.Pattern ARRIVO = java.util.regex.Pattern.compile("in arrivo|in entrata|incoming|sta (video)?chiamando|is (video )?calling");
+    /** Il testo di una notifica di chiamata dice che sta squillando ("Videochiamata in arrivo")? */
+    static boolean diceInArrivo(String testo) { return testo != null && ARRIVO.matcher(testo.toLowerCase(Locale.ROOT)).find(); }
+
+    private static final String[] PAROLE = { "videochiamata", "chiamata", "vocale", "in arrivo", "in entrata", "in corso", "in uscita", "squilla", "persa", "perse", "silenziat", "video call", "voice call", "call", "incoming", "ongoing", "ringing", "calling", "missed", "silenced" };
+    /** Per la diagnosi: solo le parole note che parlano di chiamate, mai nomi o testo. */
+    static String paroleChiamata(String testo) {
+        String t = testo == null ? "" : testo.toLowerCase(Locale.ROOT);
+        StringBuilder b = new StringBuilder();
+        for (String p : PAROLE) if (t.contains(p)) { b.append(b.length() > 0 ? "+" : "").append(p); t = t.replace(p, " "); }
+        return b.toString();
+    }
+
     /** Uguali le ultime 9 cifre: +39 333 1234567 = 3331234567. */
     static boolean stessoNumero(String a, String b) {
         String x = a == null ? "" : a.replaceAll("[^0-9]", ""), y = b == null ? "" : b.replaceAll("[^0-9]", "");
