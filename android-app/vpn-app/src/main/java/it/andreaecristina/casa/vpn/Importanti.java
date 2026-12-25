@@ -40,6 +40,18 @@ public class Importanti extends NotificationListenerService {
         return s != null && s.contains(new ComponentName(c, Importanti.class).flattenToString());
     }
 
+    /** Nomi scritti in A&C; i valori iniziali di prima non bastavano a riconoscere i contatti della rubrica. */
+    static String nomiDi(JSONObject p) {
+        String n = p.optString("nomi").trim();
+        return "Cri, Cristina".equals(n) ? "Cri, Cristina ***Vi***" : n;
+    }
+    static String tuttiINomi(Context c) {
+        StringBuilder t = new StringBuilder();
+        JSONArray a = conf(c).optJSONArray("persone");
+        for (int i = 0; a != null && i < a.length(); i++) if (a.optJSONObject(i) != null) t.append(t.length() > 0 ? " | " : "").append(nomiDi(a.optJSONObject(i)));
+        return t.length() > 0 ? t.toString() : "nessuno (apri A&C)";
+    }
+
     /** Nome della persona scelta che corrisponde a questo nome o numero, o null. */
     static String persona(Context c, String nome, String numero) {
         JSONObject o = conf(c);
@@ -48,7 +60,7 @@ public class Importanti extends NotificationListenerService {
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject p = a.optJSONObject(i);
             if (p == null) continue;
-            String tel = p.optString("tel"), nomi = p.optString("nomi");
+            String tel = p.optString("tel"), nomi = nomiDi(p);
             if (Persone.stessoNome(nome, nomi) || Persone.stessoNumero(numero, tel) || Persone.stessoNumero(nome, tel)) return nomi.split(",")[0].trim();
         }
         return null;
@@ -82,19 +94,27 @@ public class Importanti extends NotificationListenerService {
         try { requestRebind(new ComponentName(c, Importanti.class)); } catch (Exception e) { /* niente */ }
     }
 
-    /** Ultima chiamata vista nelle notifiche e perché suona o no (mai il nome). Gli aggiornamenti della stessa chiamata non coprono il primo motivo. */
-    private String diarioChiave;
-    private long diarioOra;
-    private void diarioChiamata(StatusBarNotification s, String esito, boolean riconosciuta) {
-        long ora = System.currentTimeMillis();
-        if (!riconosciuta && s.getKey().equals(diarioChiave) && ora - diarioOra < 120000) return;
-        diarioChiave = s.getKey(); diarioOra = ora;
+    /** Registro delle ultime chiamate viste nelle notifiche e perché suonano o no (mai il nome di chi chiama), dalla più recente. */
+    private String diarioUltimo;
+    private void diarioChiamata(StatusBarNotification s, String esito) {
+        String questo = s.getKey() + esito;
+        if (questo.equals(diarioUltimo)) return; // aggiornamento della stessa notifica
+        diarioUltimo = questo;
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        VpnAutomatico.prefs(this).edit().putLong("diag_chiamata_ora", ora).putString("diag_chiamata", s.getPackageName() + ": " + esito
-            + " [tipo " + s.getNotification().extras.getInt("android.callType", 0) + ", audio " + (am == null ? "?" : am.getMode()) + "]").apply();
+        Notification n = s.getNotification();
+        String riga = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ITALY).format(new java.util.Date()) + " " + s.getPackageName() + ": " + esito
+            + " [tipo " + n.extras.getInt("android.callType", 0) + ", audio " + (am == null ? "?" : am.getMode()) + (n.fullScreenIntent != null ? ", schermo" : "") + "]";
+        String[] prima = VpnAutomatico.prefs(this).getString("diag_chiamate", "").split("\n");
+        StringBuilder t = new StringBuilder(riga);
+        for (int i = 0; i < prima.length && i < 7; i++) if (!prima[i].isEmpty()) t.append('\n').append(prima[i]);
+        VpnAutomatico.prefs(this).edit().putString("diag_chiamate", t.toString()).apply();
     }
 
     private static boolean eChiamata(Notification n) { return Notification.CATEGORY_CALL.equals(n.category) || n.extras.getInt("android.callType", 0) != 0; }
+    private static boolean eChiamata(StatusBarNotification s) {
+        // WhatsApp apre la schermata a tutto schermo solo per le chiamate in arrivo
+        return eChiamata(s.getNotification()) || (s.getPackageName().startsWith("com.whatsapp") && s.getNotification().fullScreenIntent != null);
+    }
 
     /** C'è già una conversazione in corso (un'altra notifica di chiamata, non quella che squilla)? */
     static boolean staParlando() {
@@ -171,7 +191,7 @@ public class Importanti extends NotificationListenerService {
     private void valuta(StatusBarNotification s, RankingMap r) {
         if (s == null || allerta(s)) return;
         if (!conf(this).optBoolean("attivo")) {
-            if (eChiamata(s.getNotification())) diarioChiamata(s, "Sempre raggiungibile spento o Cinema", false);
+            if (eChiamata(s)) diarioChiamata(s, "Sempre raggiungibile spento o Cinema");
             return;
         }
         String pkg = s.getPackageName();
@@ -181,15 +201,15 @@ public class Importanti extends NotificationListenerService {
         CharSequence tt = x.getCharSequence(Notification.EXTRA_TITLE);
         String titolo = tt == null ? "" : tt.toString();
 
-        if (eChiamata(n)) {
+        if (eChiamata(s)) {
             boolean arrivo = inArrivo(n, x);
             if (s.getKey().equals(chiamata)) { if (!arrivo) { chiamata = null; Suono.ferma(this); } return; }
-            if (!arrivo) { diarioChiamata(s, "non sembra in arrivo", false); return; }
+            if (!arrivo) { diarioChiamata(s, "non sembra in arrivo"); return; }
             String chi = chiChiama(x);
-            if (chi == null) { diarioChiamata(s, "nome non fra quelli scelti", false); return; }
-            if (suonaGia(s, r, true)) { diarioChiamata(s, "suona già il telefono", false); return; }
+            if (chi == null) { diarioChiamata(s, titolo.isEmpty() ? "notifica senza nome" : "nome diverso da quelli scelti"); return; }
+            if (suonaGia(s, r, true)) { diarioChiamata(s, "suona già il telefono"); return; }
             chiamata = s.getKey();
-            diarioChiamata(s, "riconosciuta" + (staParlando() ? ", ma c'è già una conversazione" : ""), true);
+            diarioChiamata(s, "riconosciuta" + (staParlando() ? ", ma c'è già una conversazione" : ""));
             diario(this, "chiamata di " + chi + " (" + pkg + ")");
             Suono.chiamata(this, chi);
             return;

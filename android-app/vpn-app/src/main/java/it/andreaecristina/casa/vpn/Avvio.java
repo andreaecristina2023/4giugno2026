@@ -128,7 +128,9 @@ public class Avvio extends Activity {
             + "Esito: " + sp.getString("diag_esito", "-") + "\n"
             + "Sempre raggiungibile: " + ora(sp.getLong("diag_imp_ora", 0)) + " → " + sp.getString("diag_imp", "-") + "\n"
             + "Ascolto notifiche: " + (Importanti.istanza != null ? "attivo" : "FERMO") + " dal " + ora(sp.getLong("diag_ascolto", 0)) + "\n"
-            + "Ultima chiamata nelle notifiche: " + ora(sp.getLong("diag_chiamata_ora", 0)) + " → " + sp.getString("diag_chiamata", "-") + "\n"
+            + "Sempre raggiungibile è: " + (Importanti.conf(this).optBoolean("attivo") ? "acceso" : "SPENTO (o Cinema)") + "\n"
+            + "Nomi cercati: " + Importanti.tuttiINomi(this) + "\n"
+            + "Ultime chiamate nelle notifiche:\n" + sp.getString("diag_chiamate", "-") + "\n"
             + "Suffisso chiamate: " + ora(sp.getLong("diag_tasto_richiesta", 0)) + " → " + sp.getString("diag_tasto", "-") + "\n\n"
             + sp.getString("diag_schermata", ""));
         l.addView(d);
