@@ -269,7 +269,7 @@ var Viaggi = (function () {
     if (x && x.indirizzo) return { q: (nomeInIndirizzo && x.nome ? x.nome + ', ' : '') + x.indirizzo };
     return null;
   }
-  function numeroTel(s) { return (s.prefisso || PREFISSO_PREDEF) + String(s.telefono || '').replace(/[^0-9]/g, ''); }
+  function numeroTel(s) { return C.numeroTel(s.telefono, s.prefisso || PREFISSO_PREDEF); }
   // documenti salvati in «I miei dati» (riferiti dai viaggi, non copiati)
   function docPersonale(id) {
     var l = ((Store.settings().anagrafica || {}).documenti); if (!Array.isArray(l)) return null;
@@ -323,7 +323,7 @@ var Viaggi = (function () {
       titolo = s.nome || 'Hotel';
       if (s.checkin) righe.push(intervallo(s.checkin, s.checkout) + (s.checkout && s.checkin ? ' · ' + C.diffGiorni(s.checkin, s.checkout) + ' notti' : ''));
       if (s.conferma) righe.push('Conferma ' + s.conferma);
-      if (s.telefono) righe.push('Tel ' + (s.prefisso || PREFISSO_PREDEF) + ' ' + s.telefono);
+      if (s.telefono) righe.push('Tel ' + numeroTel(s));
     } else {
       var pdr = s.docRif ? docPersonale(s.docRif) : null;
       if (pdr) s = Object.assign({}, s, { tipo: pdr.tipo, persona: pdr.persona, numero: pdr.numero, scadenza: pdr.scadenza });

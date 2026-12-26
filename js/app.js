@@ -119,7 +119,7 @@
   }
 
   // numero da chiamare: solo cifre e + (es. +39 0543 460039 → +390543460039)
-  function numeroChiamata(t) { return String(t || '').replace(/[^0-9+]/g, ''); }
+  function numeroChiamata(t, prefisso) { return C.numeroTel(t, prefisso); }
   /** Link della voce pronto da aprire (aggiunge https:// se manca; niente javascript: e simili). */
   function linkSicuro(u) {
     u = String(u || '').trim();
@@ -813,7 +813,7 @@
     function persona(nome) {
       var p = (((Store.settings().anagrafica || {}).persone) || {})[nome] || {};
       var telPredef = p.telefono || (nome === 'Andrea' ? '41460039' : '');
-      var chiama = telPredef ? '<a class="contatto" href="tel:' + esc(numeroChiamata((p.prefisso || '+39') + telPredef)) + '" aria-label="Chiama ' + esc(nome) + '">📞 Chiama</a>' : '';
+      var chiama = telPredef ? '<a class="contatto" href="tel:' + esc(numeroChiamata(telPredef, p.prefisso)) + '" aria-label="Chiama ' + esc(nome) + '">📞 Chiama</a>' : '';
       return '<div class="campo"><span>' + esc(nome) + ' ' + chiama + '</span><div class="due"><label class="campo">Prefisso<select class="sel-pers" name="' + nome + '_prefisso">' + C.opzioni(PREFISSI_DATI, p.prefisso || '+39') + '</select></label>' +
         '<label class="campo">Telefono<input type="tel" name="' + nome + '_telefono" value="' + esc(telPredef) + '"></label></div>' +
         '<div class="due">' + campo(nome + '_nome', 'Nome e cognome', p.nomeCompleto) + '<label class="campo">Data di nascita<input type="date" name="' + nome + '_nascita" value="' + esc(p.nascita || '') + '"></label></div>' +
@@ -2596,7 +2596,7 @@
     var altro = (s.persone || []).filter(function (p) { return p !== chi; })[0];
     var p = altro && (((s.anagrafica || {}).persone) || {})[altro];
     if (!p || !p.telefono) return null;
-    return { nome: altro, tel: numeroChiamata((p.prefisso || '+39') + p.telefono) };
+    return { nome: altro, tel: numeroChiamata(p.telefono, p.prefisso) };
   }
   function datiWidgetComandi() {
     if (!Native.isApp) return;

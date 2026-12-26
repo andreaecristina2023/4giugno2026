@@ -398,8 +398,23 @@ var Casa = (function () {
   }
   function escHtml(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  /**
+   * Numero pronto da chiamare. Prefisso internazionale già scritto (+34… o 0034…): resta quello.
+   * Se manca, si aggiunge quello scelto (di solito +39). Con +39 restano com'erano i numeri brevi
+   * e di emergenza, i numeri verdi (800, 803) e quelli che passano dal 4146.
+   */
+  function numeroTel(t, prefisso) {
+    var s = String(t || '').trim(), piu = /^[^0-9]*\+/.test(s), n = s.replace(/[^0-9]/g, '');
+    if (!n) return '';
+    if (piu) return '+' + n;
+    if (n.indexOf('00') === 0) return '+' + n.slice(2);
+    var p = '+' + (String(prefisso || '').replace(/[^0-9]/g, '') || '39');
+    if (p === '+39' && (n.length < 7 || /^(1|80[03]|4146)/.test(n))) return n;
+    return p + n;
+  }
+
   return {
-    opzioni: opzioni,
+    opzioni: opzioni, numeroTel: numeroTel,
     GIORNI: GIORNI, GIORNI_LUNGHI: GIORNI_LUNGHI, MESI: MESI, FRAZIONI: FRAZIONI, TIPI: TIPI, TIPI_BASE: TIPI_BASE, UNITA: UNITA, UNITA_RIPETI: UNITA_RIPETI, UNITA_AVVISO: UNITA_AVVISO,
     STATI_TURNO: STATI_TURNO, turnoDel: turnoDel, testoTurno: testoTurno, turniDelGiorno: turniDelGiorno, servizioDel: servizioDel,
     leggiDurata: leggiDurata, testoDurata: testoDurata, nomeRipeti: nomeRipeti, volteAnno: volteAnno, anticipoMinuti: anticipoMinuti,
