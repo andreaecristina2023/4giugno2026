@@ -120,7 +120,7 @@ public class Avvio extends Activity {
         d.setTextSize(13);
         d.setTextIsSelectable(true);
         d.setPadding(0, p, 0, 0);
-        d.setText("DIAGNOSI (mandala se qualcosa non va)\n"
+        d.setText("DIAGNOSI (mandala se qualcosa non va)\nVersione: 26 dicembre, mattina\n"
             + "Servizio avviato: " + ora(sp.getLong("diag_servizio", 0)) + "\n"
             + "Ultima richiesta da A&C: " + ora(sp.getLong("diag_richiesta", 0)) + " (" + sp.getString("diag_azione", "-") + ")\n"
             + "Ultima schermata vista: " + sp.getString("diag_pacchetto", "-") + " alle " + ora(sp.getLong("diag_evento", 0)) + "\n"
@@ -130,6 +130,7 @@ public class Avvio extends Activity {
             + "Ascolto notifiche: " + (Importanti.istanza != null ? "attivo" : "FERMO") + " dal " + ora(sp.getLong("diag_ascolto", 0)) + "\n"
             + "Sempre raggiungibile è: " + (Importanti.conf(this).optBoolean("attivo") ? "acceso" : "SPENTO (o Cinema)") + "\n"
             + "Nomi cercati: " + Importanti.tuttiINomi(this) + "\n"
+            + "Suono delle chiamate:\n" + sp.getString("diag_suono", "-") + "\n"
             + "Ultime notifiche di chiamata:\n" + sp.getString("diag_chiamate", "-") + "\n"
             + "Suffisso chiamate: " + ora(sp.getLong("diag_tasto_richiesta", 0)) + " → " + sp.getString("diag_tasto", "-") + "\n\n"
             + sp.getString("diag_schermata", ""));

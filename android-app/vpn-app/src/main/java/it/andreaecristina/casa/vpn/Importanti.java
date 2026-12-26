@@ -82,6 +82,14 @@ public class Importanti extends NotificationListenerService {
         VpnAutomatico.prefs(c).edit().putLong("diag_imp_ora", System.currentTimeMillis()).putString("diag_imp", t).apply();
     }
 
+    /** Cosa ha fatto davvero il suono delle chiamate: ultime 8 righe, la più recente in alto. */
+    static void diarioSuono(Context c, String t) {
+        String[] prima = VpnAutomatico.prefs(c).getString("diag_suono", "").split("\n");
+        StringBuilder b = new StringBuilder(new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ITALY).format(new java.util.Date())).append(' ').append(t);
+        for (int i = 0; i < prima.length && i < 7; i++) if (!prima[i].isEmpty()) b.append('\n').append(prima[i]);
+        VpnAutomatico.prefs(c).edit().putString("diag_suono", b.toString()).apply();
+    }
+
     @Override public void onListenerConnected() {
         istanza = this;
         VpnAutomatico.prefs(this).edit().putLong("diag_ascolto", System.currentTimeMillis()).apply();
@@ -174,7 +182,7 @@ public class Importanti extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification s) {
         if (s == null) return;
-        if (s.getKey().equals(chiamata)) { chiamata = null; Suono.ferma(this); }
+        if (s.getKey().equals(chiamata)) { chiamata = null; Suono.notificaTolta(this); }
         else if (s.getKey().equals(messaggioSuona)) { messaggioSuona = null; if (chiamata == null) Suono.fermaMessaggio(this); } // letto: smette
     }
 
@@ -278,13 +286,8 @@ public class Importanti extends NotificationListenerService {
             } catch (SecurityException e) { return n.extras.getInt("android.callType", 0) == 1; }
         }
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (am != null && am.getMode() == AudioManager.MODE_IN_CALL) return false;
-        int tipo = n.extras.getInt("android.callType", 0); // 1 = in arrivo, 2 = in corso o in uscita, 3 = filtrata
-        if (tipo == 1) return true;
-        if (tipo != 0) return whatsapp(s) && Persone.diceInArrivo(testi(n.extras));
-        if (n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return false;
-        int v = verso(n);
-        return v > 0 || (v == 0 && n.fullScreenIntent != null); // anche le chiamate in uscita possono avere la schermata intera
+        return Persone.arrivo(n.extras.getInt("android.callType", 0), am == null ? 0 : am.getMode(), n.actions == null ? 0 : n.actions.length, verso(n),
+            n.fullScreenIntent != null, n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false));
     }
 
     /** Il telefono la fa già sentire da solo? */

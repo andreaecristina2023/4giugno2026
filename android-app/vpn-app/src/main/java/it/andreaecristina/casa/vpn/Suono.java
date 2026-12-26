@@ -69,6 +69,43 @@ final class Suono {
         final Context a = c.getApplicationContext();
         H.post(() -> { if (!allerta) termina(a); }); // un'allerta si sente sempre fino in fondo
     }
+    /**
+     * WhatsApp può togliere la notifica quando apre la schermata della chiamata, mentre sta ancora squillando:
+     * finché l'audio è in modo suoneria continuo, poi ci pensa sorveglia().
+     */
+    static void notificaTolta(Context c) {
+        final Context a = c.getApplicationContext();
+        H.post(() -> {
+            if (!squilla) return;
+            boolean ancora = modo(a) == AudioManager.MODE_RINGTONE;
+            Importanti.diarioSuono(a, ancora ? "notifica tolta ma squilla ancora: continuo" : "notifica tolta: smetto (audio " + modo(a) + ")");
+            if (!ancora) termina(a);
+        });
+    }
+    private static int modo(Context c) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        return am == null ? AudioManager.MODE_NORMAL : am.getMode();
+    }
+    /** Se il telefono era in modo suoneria e ne esce (risposto, rifiutato, finito) la suoneria smette. */
+    private static void sorveglia(Context c, boolean visto, int fuori) {
+        H.postDelayed(() -> {
+            if (!squilla) return;
+            boolean ora = modo(c) == AudioManager.MODE_RINGTONE;
+            int f = visto && !ora ? fuori + 1 : 0;
+            if (f >= 2) { Importanti.diarioSuono(c, "non squilla più: smetto (audio " + modo(c) + ")"); termina(c); return; }
+            sorveglia(c, visto || ora, f);
+        }, 400);
+    }
+    /** Dopo un paio di secondi scrive nella diagnosi se il suono sta davvero andando e a che volume. */
+    private static void verifica(Context c) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean va = false;
+        try { va = player != null && player.isPlaying(); } catch (Exception e) { /* no */ }
+        Importanti.diarioSuono(c, (va ? "sta suonando" : "NON suona") + " [audio " + modo(c) + (am == null ? "" : ", volume " + am.getStreamVolume(flusso()) + "/" + am.getStreamMaxVolume(flusso())
+            + (am.isStreamMute(flusso()) ? " muto" : "")) + ", filtro " + (nm == null ? "?" : nm.getCurrentInterruptionFilter()) + "]");
+    }
+
     /** Cinema: smette tutto, anche quello in attesa. */
     static void fermaTutto(Context c) {
         final Context a = c.getApplicationContext();
@@ -210,6 +247,7 @@ final class Suono {
         // (una chiamata WhatsApp che squilla può già risultare "in comunicazione": vale solo se c'è un'altra conversazione)
         if (am == null || am.getMode() == AudioManager.MODE_IN_CALL
             || (am.getMode() == AudioManager.MODE_IN_COMMUNICATION && (!continuo || Importanti.staParlando()))) { vibra(c, continuo); return; }
+        if (continuo) sorveglia(c, false, 0);
         if (continuo) { // volume, pausa, nome, poi suoneria e vibrazione insieme
             garantisci(c, am);
             scalda();
@@ -256,6 +294,7 @@ final class Suono {
         if (!squilla || player != null) return;
         vibra(c, true);
         suona(c, RingtoneManager.TYPE_RINGTONE, true, chi);
+        H.postDelayed(() -> { if (squilla) verifica(c); }, 1500);
     }
 
     private static void suona(Context c, int tipo, boolean continuo, String chi) {

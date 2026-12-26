@@ -54,6 +54,17 @@ final class Persone {
         return chiudi || (testo != null && USCITA.matcher(testo.toLowerCase(Locale.ROOT)).find()) ? -1 : 0;
     }
 
+    /**
+     * Chiamata VoIP che squilla qui? tipo = CallStyle (1 in arrivo), audio = modo audio (1 suoneria, 3 comunicazione).
+     * Dal telefono di Andrea: WhatsApp in arrivo ha sempre tipo 1; in uscita tipo 0, audio 3 e un tasto solo.
+     */
+    static boolean arrivo(int tipo, int audio, int tasti, int verso, boolean schermo, boolean cronometro) {
+        if (audio == 2) return false; // telefonata in corso
+        if (tipo != 0) return tipo == 1;
+        if (cronometro || audio == 3 || tasti == 1) return false;
+        return verso > 0 || (verso == 0 && schermo);
+    }
+
     private static final String[] PAROLE = { "videochiamata", "chiamata", "vocale", "in arrivo", "in entrata", "in corso", "in uscita", "squilla", "persa", "perse", "silenziat", "video call", "voice call", "call", "incoming", "ongoing", "ringing", "calling", "missed", "silenced" };
     /** Per la diagnosi: solo le parole note che parlano di chiamate, mai nomi o testo. */
     static String paroleChiamata(String testo) {
