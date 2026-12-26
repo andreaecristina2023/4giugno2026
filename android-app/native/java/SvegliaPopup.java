@@ -65,7 +65,15 @@ public class SvegliaPopup extends Activity {
         radice.addView(scheda, new FrameLayout.LayoutParams(Math.min(dp(340), getResources().getDisplayMetrics().widthPixels - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         setContentView(radice);
 
-        carica(SvegliaTurno.prossima(this));
+        SvegliaTurno.Prossima q = null;
+        long orig = getIntent().getLongExtra("orig", 0); // dalla domanda della sera prima: proprio quella sveglia
+        long t = orig > 0 ? SvegliaTurno.oraAttuale(this, orig) : 0;
+        if (t > System.currentTimeMillis()) {
+            q = new SvegliaTurno.Prossima();
+            q.t = t; q.orig = orig; q.nostra = true; q.tipo = "evento";
+            q.nome = getIntent().getStringExtra("nome") == null ? "Diurno" : getIntent().getStringExtra("nome");
+        }
+        carica(q != null ? q : SvegliaTurno.prossima(this));
     }
 
     void carica(SvegliaTurno.Prossima quale) {

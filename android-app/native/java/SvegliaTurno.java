@@ -33,6 +33,13 @@ public class SvegliaTurno extends BroadcastReceiver {
     static final String ALBA = "it.andreaecristina.casa.SVEGLIA_ALBA";
     static final String CANALE = "casa-sveglie";
     static final int ID_NOTIFICA = 4242;
+    // la sera prima del diurno: "Confermi la sveglia o la anticipi di mezz'ora?"
+    static final String CHIEDI = "it.andreaecristina.casa.SVEGLIA_CHIEDI";
+    static final String CONFERMA = "it.andreaecristina.casa.SVEGLIA_CONFERMA";
+    static final String ANTICIPA = "it.andreaecristina.casa.SVEGLIA_ANTICIPA";
+    static final String CANALE_SERA = "casa-sveglia-sera";
+    static final int ID_SERA = 4243;
+    static final long MEZZORA = 30 * 60000L;
 
     static SharedPreferences prefs(Context c) { return ComandiTelefono.prefs(c); }
 
@@ -47,6 +54,11 @@ public class SvegliaTurno extends BroadcastReceiver {
             spegni(c);
         } else if (ALBA.equals(a)) {
             AlbaLuce.avvia(c, i.getLongExtra("t", System.currentTimeMillis() + 600000L)); // luce che si accende piano prima della sveglia
+        } else if (CONFERMA.equals(a)) {
+            long t = oraAttuale(c, i.getLongExtra("orig", 0));
+            if (t > 0) esitoSera(c, "✓ Sveglia confermata", giorno(t) + " alle " + hhmm(t)); else togliSera(c);
+        } else if (ANTICIPA.equals(a)) {
+            anticipa(c, i.getLongExtra("orig", 0), i.getLongExtra("t", 0), i.getStringExtra("nome"));
         } else if (POSTICIPA.equals(a)) {
             posticipa(c, i.getStringExtra("nome"));
         } else {
@@ -73,8 +85,103 @@ public class SvegliaTurno extends BroadcastReceiver {
     /** La luce si accende solo con la sveglia del turno diurno (non smonto, voli, prova). */
     static boolean conLuce(String nome) { return nome != null && nome.startsWith("Diurno"); }
 
+    // ---------- domanda della sera prima del diurno ----------
+    /** Ora a cui suonerà davvero la sveglia del turnario nata alle "orig"; 0 se è stata tolta. */
+    static long oraAttuale(Context c, long orig) { return cambi(c).optLong(String.valueOf(orig), orig); }
+
+    /** All'ora scelta (di solito le 21) della sera prima. */
+    static long seraPrima(long t, String hhmm) {
+        int o = 21, m = 0;
+        try { String[] x = hhmm.split(":"); o = Integer.parseInt(x[0]); m = Integer.parseInt(x[1]); } catch (Exception e) { /* 21:00 */ }
+        java.util.Calendar d = java.util.Calendar.getInstance();
+        d.setTimeInMillis(t);
+        d.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        d.set(java.util.Calendar.HOUR_OF_DAY, o); d.set(java.util.Calendar.MINUTE, m); d.set(java.util.Calendar.SECOND, 0); d.set(java.util.Calendar.MILLISECOND, 0);
+        return d.getTimeInMillis();
+    }
+
+    /** Mostra la domanda se è il momento (una volta per sveglia, solo la sera prima) e programma la prossima. */
+    private static void programmaSera(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 4220, new Intent(c, SvegliaTurno.class).setAction(CHIEDI), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        am.cancel(pi);
+        long ora = System.currentTimeMillis(), prossima = -1;
+        try {
+            JSONObject conf = new JSONObject(prefs(c).getString("sveglieTurno", "{}")), av = conf.optJSONObject("avviso");
+            JSONArray ev = conf.optBoolean("attive", false) && av != null && av.optBoolean("on") ? conf.optJSONArray("eventi") : null;
+            for (int k = 0; ev != null && k < ev.length(); k++) {
+                JSONObject e = ev.optJSONObject(k);
+                if (e == null || !conLuce(e.optString("nome"))) continue; // solo il diurno
+                long t0 = e.optLong("t"), t = oraAttuale(c, t0), sera = seraPrima(t0, av.optString("ora", "21:00"));
+                if (t <= ora || prefs(c).getLong("svegliaChiesta", 0) == t0) continue; // tolta, passata o già chiesta
+                if (sera > ora) { if (prossima < 0 || sera < prossima) prossima = sera; }
+                else if ("domani".equals(giorno(t0))) { // è ora (o il telefono era spento), ma mai dopo mezzanotte
+                    prefs(c).edit().putLong("svegliaChiesta", t0).apply();
+                    chiedi(c, t0, t, e.optString("nome"));
+                }
+            }
+        } catch (Exception e) { /* niente domanda, la sveglia resta */ }
+        if (prossima < 0) return;
+        try {
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, prossima, pi);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, prossima, pi);
+        } catch (SecurityException e) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, prossima, pi); }
+    }
+
+    private static Notification.Builder sera(Context c, NotificationManager nm) {
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CANALE_SERA) == null) {
+            NotificationChannel ch = new NotificationChannel(CANALE_SERA, "Sveglia del diurno, la sera prima", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Chiede se confermare o anticipare la sveglia del giorno dopo");
+            ch.enableVibration(true);
+            nm.createNotificationChannel(ch);
+        }
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CANALE_SERA) : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+        return b.setSmallIcon(c.getResources().getIdentifier("ic_stat_casa", "drawable", c.getPackageName())).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER);
+    }
+
+    private static void chiedi(Context c, long orig, long t, String nome) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        int f = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent si = PendingIntent.getBroadcast(c, 4221, new Intent(c, SvegliaTurno.class).setAction(CONFERMA).putExtra("orig", orig), f);
+        PendingIntent prima = PendingIntent.getBroadcast(c, 4222, new Intent(c, SvegliaTurno.class).setAction(ANTICIPA).putExtra("orig", orig).putExtra("t", t).putExtra("nome", nome), f);
+        PendingIntent apri = PendingIntent.getActivity(c, 4223, new Intent(c, SvegliaPopup.class).putExtra("orig", orig).putExtra("nome", nome)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK), f);
+        Notification.Builder b = sera(c, nm).setContentTitle("⏰ Domani diurno: sveglia alle " + hhmm(t))
+            .setContentText("La confermi o la anticipi di mezz'ora?").setContentIntent(apri)
+            .addAction(new Notification.Action.Builder(null, "Conferma", si).build())
+            .addAction(new Notification.Action.Builder(null, "Anticipa alle " + hhmm(t - MEZZORA), prima).build());
+        if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(Math.max(60000, t - System.currentTimeMillis()));
+        try { nm.notify(ID_SERA, b.build()); } catch (SecurityException e) { /* notifiche non concesse */ }
+    }
+
+    /** t = ora mostrata nella domanda: un secondo tocco non toglie un'altra mezz'ora. */
+    private static void anticipa(Context c, long orig, long t, String nome) {
+        long nuova = t - MEZZORA;
+        if (orig <= 0 || nuova <= System.currentTimeMillis() + 60000) { togliSera(c); return; }
+        Prossima p = new Prossima();
+        p.t = t; p.orig = orig; p.nostra = true; p.tipo = "evento"; p.nome = nome == null ? "Diurno" : nome;
+        sposta(c, p, nuova);
+        ComandiWidget.aggiornaTutti(c);
+        esitoSera(c, "⏰ Sveglia anticipata", giorno(nuova) + " alle " + hhmm(nuova));
+    }
+
+    /** La risposta prende il posto della domanda e sparisce dopo un minuto. */
+    private static void esitoSera(Context c, String titolo, String testo) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        Notification.Builder b = sera(c, nm).setContentTitle(titolo).setContentText(testo.substring(0, 1).toUpperCase(java.util.Locale.ITALY) + testo.substring(1)).setOnlyAlertOnce(true);
+        if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(60000);
+        try { nm.notify(ID_SERA, b.build()); } catch (SecurityException e) { /* notifiche non concesse */ }
+    }
+    static void togliSera(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(ID_SERA);
+    }
+
     /** Programma la prossima sveglia (eventi del turnario o posticipo). */
     static void programma(Context c) {
+        programmaSera(c);
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         Intent i = new Intent(c, SvegliaTurno.class).setAction(SUONA);
         PendingIntent vecchia = PendingIntent.getBroadcast(c, 4200, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -164,6 +271,7 @@ public class SvegliaTurno extends BroadcastReceiver {
 
     /** Sposta una sveglia di A&C solo per quella volta (t = 0: non suona). */
     static void sposta(Context c, Prossima p, long t) {
+        if (p.orig == prefs(c).getLong("svegliaChiesta", 0)) togliSera(c); // la domanda della sera ha già avuto risposta
         SharedPreferences.Editor e = prefs(c).edit();
         try {
             if ("posticipo".equals(p.tipo)) {

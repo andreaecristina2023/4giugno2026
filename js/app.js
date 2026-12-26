@@ -3074,6 +3074,7 @@
   function sveglieTurno() {
     var x = leggiLocale('aec.sveglieTurno', {});
     return { diurno: Object.assign({ on: false, ora: '06:30' }, x.diurno || {}), smonto: Object.assign({ on: false, ora: '13:00' }, x.smonto || {}),
+      avviso: Object.assign({ on: true, ora: '21:00' }, x.avviso || {}), // la sera prima del diurno: confermi o anticipi di mezz'ora?
       suono: Object.assign({ tipo: 'sistema', uri: '', nome: '', spotify: '', link: '' }, x.suono || {}),
       luce: Object.assign({ modo: 'no', id: '', minuti: 10, luminosita: 70, temperatura: 25 }, x.luce || {}) };
   }
@@ -3113,7 +3114,7 @@
     var st = sveglieTurno(), attive = isAndrea() && (st.diurno.on || st.smonto.on);
     var voli = Viaggi.eventiSveglieVoli(); // sveglie dei voli impostate su questo telefono
     var eventi = (attive ? eventiSveglieTurno(22) : []).concat(voli).sort(function (a, b) { return a.t - b.t; });
-    var conf = { attive: attive || voli.length > 0, eventi: eventi, suono: st.suono, luce: st.luce };
+    var conf = { attive: attive || voli.length > 0, eventi: eventi, suono: st.suono, luce: st.luce, avviso: { on: st.diurno.on && st.avviso.on, ora: st.avviso.ora } };
     var firma = JSON.stringify(conf);
     if (!forza && firma === firmaSveglieTurno) return Promise.resolve(null);
     firmaSveglieTurno = firma;
@@ -3228,6 +3229,7 @@
             (ok ? '<span class="aiuto">Suonano in A&amp;C (l\'Orologio non accetta una data precisa), anche con Non disturbare. Non suonano nei giorni con ferie, permesso, malattia, recupero, congedo o salto turno, né nei giorni cambiati a mano.</span>' : '<span class="aiuto">Prima imposta il tuo turno in Calendario → Turni VVF.</span>') +
             '<label class="riga-turno"><input type="checkbox" name="st-diurno"' + (st.diurno.on ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Giorno di <b>diurno</b></span><input type="time" name="st-diurno-ora" value="' + esc(st.diurno.ora) + '"' + (ok ? '' : ' disabled') + '></label>' +
             '<label class="riga-turno"><input type="checkbox" name="st-smonto"' + (st.smonto.on ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Giorno <b>dopo la notte</b></span><input type="time" name="st-smonto-ora" value="' + esc(st.smonto.ora) + '"' + (ok ? '' : ' disabled') + '></label>' +
+            '<label class="riga-turno"><input type="checkbox" name="st-avviso-on"' + (st.avviso.on ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>La <b>sera prima</b> del diurno chiedi se confermarla o anticiparla di mezz\'ora</span><input type="time" name="st-avviso-ora" value="' + esc(st.avviso.ora) + '"' + (ok ? '' : ' disabled') + '></label>' +
             (prossime.length ? '<span class="aiuto">Prossime: ' + prossime.map(function (e) { return quandoBreve(e.t); }).join(' · ') + '</span>' : '') +
             '<div class="suono-sveglia"><b>Suono</b><div class="tipi tre-tasti" role="group" aria-label="Suono della sveglia">' +
               [['sistema', '🔔 Sveglia'], ['file', '🎵 Brano'], ['spotify', '🟢 Spotify']].map(function (o) { return '<button type="button" data-suono="' + o[0] + '" style="--c:var(--ardesia)" aria-pressed="' + (st.suono.tipo === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
@@ -3274,6 +3276,7 @@
       function salvaSt() {
         var st = { diurno: { on: !!(f['st-diurno'] && f['st-diurno'].checked), ora: f['st-diurno-ora'] ? f['st-diurno-ora'].value || '06:30' : '06:30' },
                    smonto: { on: !!(f['st-smonto'] && f['st-smonto'].checked), ora: f['st-smonto-ora'] ? f['st-smonto-ora'].value || '13:00' : '13:00' },
+                   avviso: { on: !!(f['st-avviso-on'] && f['st-avviso-on'].checked), ora: f['st-avviso-ora'] ? f['st-avviso-ora'].value || '21:00' : '21:00' },
                    suono: sveglieTurno().suono, luce: sveglieTurno().luce };
         scriviLocale('aec.sveglieTurno', st);
         programmaSveglieTurno(true).then(function (r) {
@@ -3288,7 +3291,7 @@
           var bd = $('[data-perm-dnd]', av); if (bd) bd.onclick = function () { Native.audio.apriPermesso('dnd'); };
         });
       }
-      ['st-diurno', 'st-diurno-ora', 'st-smonto', 'st-smonto-ora'].forEach(function (n) { if (f[n]) f[n].onchange = salvaSt; });
+      ['st-diurno', 'st-diurno-ora', 'st-smonto', 'st-smonto-ora', 'st-avviso-on', 'st-avviso-ora'].forEach(function (n) { if (f[n]) f[n].onchange = salvaSt; });
       function cambiaSuono(patch) {
         var st = sveglieTurno(); st.suono = Object.assign(st.suono, patch);
         scriviLocale('aec.sveglieTurno', st); programmaSveglieTurno(true);
