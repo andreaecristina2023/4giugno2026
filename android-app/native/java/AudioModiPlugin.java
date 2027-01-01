@@ -175,6 +175,7 @@ public class AudioModiPlugin extends Plugin {
         try {
             ComandiTelefono.prefs(getContext()).edit().putString("sveglieTurno", call.getData().toString()).commit();
             SvegliaTurno.programma(getContext());
+            ComandiWidget.aggiornaTutti(getContext()); // l'ora nuova si vede subito sul widget
             JSObject r = new JSObject();
             android.content.SharedPreferences p = ComandiTelefono.prefs(getContext());
             r.put("prossima", p.getLong("svegliaProssima", 0));

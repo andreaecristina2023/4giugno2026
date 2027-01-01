@@ -105,13 +105,15 @@ public class SvegliaTurno extends BroadcastReceiver {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         PendingIntent pi = PendingIntent.getBroadcast(c, 4220, new Intent(c, SvegliaTurno.class).setAction(CHIEDI), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         am.cancel(pi);
-        long ora = System.currentTimeMillis(), prossima = -1;
+        long ora = System.currentTimeMillis(), prossima = -1, chiesta = prefs(c).getLong("svegliaChiesta", 0);
+        boolean vale = false; // la sveglia della domanda già mostrata esiste ancora a quell'ora?
         try {
             JSONObject conf = new JSONObject(prefs(c).getString("sveglieTurno", "{}")), av = conf.optJSONObject("avviso");
             JSONArray ev = conf.optBoolean("attive", false) && av != null && av.optBoolean("on") ? conf.optJSONArray("eventi") : null;
             for (int k = 0; ev != null && k < ev.length(); k++) {
                 JSONObject e = ev.optJSONObject(k);
                 if (e == null || !conLuce(e.optString("nome"))) continue; // solo il diurno
+                if (e.optLong("t") == chiesta) vale = true;
                 long t0 = e.optLong("t"), t = oraAttuale(c, t0), sera = seraPrima(t0, av.optString("ora", "21:00"));
                 if (t <= ora || prefs(c).getLong("svegliaChiesta", 0) == t0) continue; // tolta, passata o già chiesta
                 if (sera > ora) { if (prossima < 0 || sera < prossima) prossima = sera; }
@@ -120,6 +122,8 @@ public class SvegliaTurno extends BroadcastReceiver {
                     chiedi(c, t0, t, e.optString("nome"));
                 }
             }
+            // ora del diurno cambiata nell'app dopo la domanda: quella vecchia sposterebbe una sveglia che non c'è più
+            if (chiesta > 0 && !vale && prefs(c).getLong("svegliaChiesta", 0) == chiesta) { togliSera(c); prefs(c).edit().remove("svegliaChiesta").apply(); }
         } catch (Exception e) { /* niente domanda, la sveglia resta */ }
         if (prossima < 0) return;
         try {
@@ -241,7 +245,57 @@ public class SvegliaTurno extends BroadcastReceiver {
     }
 
     // ---------- prossima sveglia (widget Comandi e SvegliaPopup) ----------
-    static class Prossima { long t; String nome = ""; boolean nostra; long orig; String tipo = ""; }
+    static class Prossima {
+        long t; String nome = ""; boolean nostra; long orig; String tipo = "";
+        String app = ""; // sveglie di altri: nome dell'app che la fa suonare
+
+        /** Titolo corto per il tasto del widget: "Diurno", "Smonto", "✈ Volo …", il nome dato alla sveglia o l'app. */
+        String breve() {
+            if (!nostra) return nome.isEmpty() ? app : nome;
+            if (nome.startsWith("Diurno")) return "Diurno";
+            if (nome.startsWith("Smonto")) return "Smonto";
+            return "widget".equals(tipo) && "Sveglia".equals(nome) ? "A&C" : nome;
+        }
+
+        /** Da dove viene, per la finestrella. */
+        String origine() {
+            if (!nostra) return "App " + app;
+            if ("posticipo".equals(tipo)) return "Posticipata · A&C";
+            if ("widget".equals(tipo)) return "Aggiunta dal widget · A&C";
+            return nome.startsWith("Diurno") || nome.startsWith("Smonto") ? "Dal turnario · A&C" : "A&C";
+        }
+    }
+
+    /**
+     * Android non dice il titolo delle sveglie dell'Orologio: si conosce solo quello delle sveglie create da A&C
+     * ("sveglieNomi" [ { ora, minuti, giorni, nome } ]), riconosciute da ora e giorno. Vuoto se non si sa.
+     */
+    static String titoloOrologio(Context c, long t) {
+        try {
+            java.util.Calendar d = java.util.Calendar.getInstance();
+            d.setTimeInMillis(t);
+            int g = (d.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7 + 1; // lun=1 … dom=7
+            JSONArray l = new JSONArray(prefs(c).getString("sveglieNomi", "[]"));
+            String unaVolta = "";
+            for (int k = 0; k < l.length(); k++) {
+                JSONObject x = l.optJSONObject(k);
+                if (x == null || x.optInt("ora", -1) != d.get(java.util.Calendar.HOUR_OF_DAY) || x.optInt("minuti", -1) != d.get(java.util.Calendar.MINUTE)) continue;
+                JSONArray gg = x.optJSONArray("giorni");
+                if (gg == null || gg.length() == 0) { unaVolta = x.optString("nome", ""); continue; }
+                for (int j = 0; j < gg.length(); j++) if (gg.optInt(j) == g) return x.optString("nome", "");
+            }
+            return unaVolta;
+        } catch (Exception e) { return ""; }
+    }
+
+    /** Nome dell'app che ha messo la prossima sveglia di Android (Orologio, Calendario…). */
+    static String appDiAltri(Context c) {
+        try {
+            String pk = ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).getNextAlarmClock().getShowIntent().getCreatorPackage();
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pk, 0)).toString();
+        } catch (Exception e) { return "Orologio"; }
+    }
 
     static JSONObject cambi(Context c) { try { return new JSONObject(prefs(c).getString("svegliaCambi", "{}")); } catch (Exception e) { return new JSONObject(); } }
     static JSONArray delWidget(Context c) { try { return new JSONArray(prefs(c).getString("sveglieWidget", "[]")); } catch (Exception e) { return new JSONArray(); } }
@@ -266,6 +320,7 @@ public class SvegliaTurno extends BroadcastReceiver {
         p.nostra = mia > 0 && (altra == 0 || mia <= altra);
         p.t = p.nostra ? mia : altra;
         if (p.nostra) { p.nome = s.getString("svegliaProssimaNome", "Sveglia"); p.orig = s.getLong("svegliaProssimaOrig", mia); p.tipo = s.getString("svegliaProssimaTipo", "evento"); }
+        else { p.app = appDiAltri(c); p.nome = titoloOrologio(c, altra); }
         return p;
     }
 

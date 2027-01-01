@@ -89,7 +89,8 @@ public class SvegliaPopup extends Activity {
     void disegna() {
         scheda.removeAllViews();
         testo(p == null ? "⏰ Nuova sveglia" : "⏰ Prossima sveglia", 18, inchiostro, true);
-        testo(p == null ? "Suona una volta sola, in A&C" : p.nostra ? p.nome : "Orologio del telefono", 13, muschio, false);
+        if (p != null && !p.nome.isEmpty()) testo(p.nome, 17, inchiostro, true); // il titolo, per capire qual è
+        testo(p == null ? "Suona una volta sola, in A&C" : p.origine(), 13, muschio, false);
 
         vOra = testo("", 52, inchiostro, true);
         vOra.setGravity(Gravity.CENTER);
@@ -144,9 +145,14 @@ public class SvegliaPopup extends Activity {
         long t = scelta();
         if (t <= System.currentTimeMillis() + 5000) { LuciWidget.avviso(getApplicationContext(), "Quell'ora è già passata"); return; }
         if (p != null && t == p.t) { finish(); return; }
-        if (p != null && p.nostra) { SvegliaTurno.sposta(this, p, t); fatto(t); return; }
+        if (p != null && p.nostra) { 
+            SvegliaTurno.sposta(this, p, t);
+            SvegliaTurno.Prossima q = SvegliaTurno.prossima(this);
+            if (q != null && !q.nostra && q.t < t) primaAltra(t, q); else fatto(t);
+            return;
+        }
         // prima metto al sicuro la nuova, poi chiedo di spegnere la vecchia: nel dubbio suonano tutte e due
-        SvegliaTurno.aggiungi(this, t, "Sveglia");
+        SvegliaTurno.aggiungi(this, t, p != null && !p.nome.isEmpty() ? p.nome : "Sveglia");
         if (p == null) { fatto(t); return; }
         attesa = true;
         try {
@@ -179,6 +185,18 @@ public class SvegliaPopup extends Activity {
         scheda.removeAllViews();
         testo("⚠️ Spegni la vecchia a mano", 18, inchiostro, true);
         testo("La nuova sveglia delle " + SvegliaTurno.hhmm(t) + " è impostata, ma quella delle " + SvegliaTurno.hhmm(p.t) + " risulta ancora accesa nell'Orologio: se non la spegni suonano tutte e due.", 14, muschio, false).setPadding(0, dp(6), 0, dp(10));
+        LinearLayout r = riga();
+        tasto(r, "Lascia così", false, this::finish);
+        tasto(r, "Apri l'Orologio", true, this::apriOrologio);
+    }
+
+    /** Spostata la nostra, ma prima suona ancora quella di un'altra app: sembrerebbe che l'ora non sia cambiata. */
+    void primaAltra(long t, SvegliaTurno.Prossima q) {
+        ComandiWidget.aggiornaTutti(this);
+        scheda.removeAllViews();
+        testo("⚠️ C'è un'altra sveglia prima", 18, inchiostro, true);
+        testo("Questa è spostata a " + SvegliaTurno.giorno(t) + " alle " + SvegliaTurno.hhmm(t) + ", ma " + SvegliaTurno.giorno(q.t) + " alle " + SvegliaTurno.hhmm(q.t)
+            + " suona anche " + (q.nome.isEmpty() ? "quella" : "«" + q.nome + "»") + " dell'app " + q.app + ". Se non ti serve, spegnila lì.", 14, muschio, false).setPadding(0, dp(6), 0, dp(10));
         LinearLayout r = riga();
         tasto(r, "Lascia così", false, this::finish);
         tasto(r, "Apri l'Orologio", true, this::apriOrologio);

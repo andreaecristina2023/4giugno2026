@@ -140,7 +140,7 @@ permessi = [
     # tasto 📞 del widget rifiuti/turno: chiama subito l'altra persona
     '<uses-permission android:name="android.permission.CALL_PHONE" />',
     # FortiClient: per poterlo trovare e aprire (Android 11+ nasconde le altre app)
-    '<queries><package android:name="com.fortinet.forticlient_vpn" /><package android:name="com.fortinet.forticlient" /><package android:name="com.fortinet.forticlient_fa" /><package android:name="it.andreaecristina.casa.vpn" /><package android:name="com.spotify.music" /><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /><package android:name="org.telegram.messenger" /><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="tg" /></intent></queries>',
+    '<queries><package android:name="com.fortinet.forticlient_vpn" /><package android:name="com.fortinet.forticlient" /><package android:name="com.fortinet.forticlient_fa" /><package android:name="it.andreaecristina.casa.vpn" /><package android:name="com.spotify.music" /><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /><package android:name="org.telegram.messenger" /><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="tg" /></intent><intent><action android:name="android.intent.action.SHOW_ALARMS" /></intent></queries>',
     # A&C e A&C VPN si parlano solo tra loro (stessa firma)
     '<permission android:name="it.andreaecristina.casa.permission.VPN" android:protectionLevel="signature" />',
     '<uses-permission android:name="it.andreaecristina.casa.permission.VPN" />',

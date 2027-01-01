@@ -99,7 +99,11 @@ public class ComandiWidget extends AppWidgetProvider {
         SvegliaTurno.Prossima sv = SvegliaTurno.prossima(c);
         String gsv = sv == null ? "" : SvegliaTurno.giorno(sv.t);
         boolean vicina = "oggi".equals(gsv) || "domani".equals(gsv);
-        v.setTextViewText(R.id.c_sveglie_t, sv == null ? "Sveglie" : vicina ? gsv.substring(0, 1).toUpperCase(java.util.Locale.ITALY) + gsv.substring(1) + " " + SvegliaTurno.hhmm(sv.t) : gsv);
+        v.setTextViewText(R.id.c_sveglie_t, sv == null ? "Sveglie" : vicina ? gsv.substring(0, 1).toUpperCase(java.util.Locale.ITALY) + gsv.substring(1) + " " + SvegliaTurno.hhmm(sv.t) : gsv + " " + SvegliaTurno.hhmm(sv.t));
+        // sotto l'ora il titolo della sveglia (o l'app che la fa suonare), per capire qual è
+        v.setTextViewText(R.id.c_sveglie_n, sv == null ? "" : sv.breve());
+        v.setViewVisibility(R.id.c_sveglie_n, sv == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        v.setTextViewTextSize(R.id.c_sveglie_i, android.util.TypedValue.COMPLEX_UNIT_SP, sv == null ? 22 : 16);
         v.setInt(R.id.c_sveglie, "setBackgroundResource", vicina ? R.drawable.widget_tasto_attivo : R.drawable.widget_tasto);
         Intent si = new Intent(c, SvegliaPopup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         v.setOnClickPendingIntent(R.id.c_sveglie, PendingIntent.getActivity(c, 113, si, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));

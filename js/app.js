@@ -3191,6 +3191,7 @@
   // ---------- SVEGLIE (create nell'app Orologio del telefono) ----------
   var GIORNI_SV = [[1, 'L', 'lun'], [2, 'M', 'mar'], [3, 'M', 'mer'], [4, 'G', 'gio'], [5, 'V', 'ven'], [6, 'S', 'sab'], [7, 'D', 'dom']];
   function sveglie() { return leggiLocale('aec.sveglie', []); }
+  function salvaSveglie(l) { scriviLocale('aec.sveglie', l); Native.audio.salvaNomiSveglie(l); }
   function oraSv(sv) { return ('0' + sv.ora).slice(-2) + ':' + ('0' + sv.minuti).slice(-2); }
   function giorniSv(sv) {
     var g = (sv.giorni || []).slice().sort();
@@ -3199,6 +3200,10 @@
     if (g.join() === '1,2,3,4,5') return 'lun–ven';
     if (g.join() === '6,7') return 'weekend';
     return g.map(function (d) { return GIORNI_SV[d - 1][2]; }).join(' ');
+  }
+  function testoProssime() {
+    var l = prossimeSveglie().slice(0, 3);
+    return l.length ? 'Prossime: ' + l.map(function (e) { return quandoBreve(e.t) + ' ' + String(e.nome || '').replace(/^(Diurno|Smonto).*/, '$1'); }).join(' · ') : '';
   }
   function riassuntoSveglie() {
     var l = sveglie(), st = sveglieTurno();
@@ -3224,13 +3229,13 @@
         '<label class="spunta-vol"><input type="checkbox" name="vibra"' + (nuova.vibra ? ' checked' : '') + '> Vibra anche</label>' +
         '<div class="azioni"><button class="btn" type="submit">Imposta la sveglia</button><button class="btn secondario" type="button" data-orologio>Apri l\'Orologio</button></div></div></div>' +
         (isAndrea() ? (function () {
-          var st = sveglieTurno(), tcfg = Store.settings().turni, ok = tcfg && tcfg.attivo && tcfg.turno, prossime = ok ? prossimeSveglie().slice(0, 3) : [];
+          var st = sveglieTurno(), tcfg = Store.settings().turni, ok = tcfg && tcfg.attivo && tcfg.turno;
           return '<div class="sezione sveglie-turno"><div class="campi"><b>🚒 Segui il turnario</b>' +
             (ok ? '<span class="aiuto">Suonano in A&amp;C (l\'Orologio non accetta una data precisa), anche con Non disturbare. Non suonano nei giorni con ferie, permesso, malattia, recupero, congedo o salto turno, né nei giorni cambiati a mano.</span>' : '<span class="aiuto">Prima imposta il tuo turno in Calendario → Turni VVF.</span>') +
             '<label class="riga-turno"><input type="checkbox" name="st-diurno"' + (st.diurno.on ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Giorno di <b>diurno</b></span><input type="time" name="st-diurno-ora" value="' + esc(st.diurno.ora) + '"' + (ok ? '' : ' disabled') + '></label>' +
             '<label class="riga-turno"><input type="checkbox" name="st-smonto"' + (st.smonto.on ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Giorno <b>dopo la notte</b></span><input type="time" name="st-smonto-ora" value="' + esc(st.smonto.ora) + '"' + (ok ? '' : ' disabled') + '></label>' +
             '<label class="riga-turno"><input type="checkbox" name="st-avviso-on"' + (st.avviso.on ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>La <b>sera prima</b> del diurno chiedi se confermarla o anticiparla di mezz\'ora</span><input type="time" name="st-avviso-ora" value="' + esc(st.avviso.ora) + '"' + (ok ? '' : ' disabled') + '></label>' +
-            (prossime.length ? '<span class="aiuto">Prossime: ' + prossime.map(function (e) { return quandoBreve(e.t); }).join(' · ') + '</span>' : '') +
+            '<span class="aiuto" data-prossime>' + (ok ? esc(testoProssime()) : '') + '</span>' +
             '<div class="suono-sveglia"><b>Suono</b><div class="tipi tre-tasti" role="group" aria-label="Suono della sveglia">' +
               [['sistema', '🔔 Sveglia'], ['file', '🎵 Brano'], ['spotify', '🟢 Spotify']].map(function (o) { return '<button type="button" data-suono="' + o[0] + '" style="--c:var(--ardesia)" aria-pressed="' + (st.suono.tipo === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
               (st.suono.tipo === 'file' ? '<div class="suono-riga"><span>' + (st.suono.nome ? '🎵 ' + esc(st.suono.nome) : 'Nessun brano scelto') + '</span><button type="button" class="btn secondario piccolo" data-scegli-brano>' + (st.suono.uri ? 'Cambia' : 'Scegli dal telefono') + '</button></div>' : '') +
@@ -3267,7 +3272,7 @@
         b.onclick = function () {
           var l2 = sveglie(), i = +b.dataset.togliSv, sv = l2[i];
           if (!confirm('Togliere la sveglia delle ' + oraSv(sv) + '? L\'Orologio potrebbe chiedere conferma.')) return;
-          l2.splice(i, 1); scriviLocale('aec.sveglie', l2);
+          l2.splice(i, 1); salvaSveglie(l2);
           Native.audio.togliSveglia(sv).catch(function () { toast('Toglila anche dall\'Orologio'); });
           disegnaSv();
         };
@@ -3279,6 +3284,7 @@
                    avviso: { on: !!(f['st-avviso-on'] && f['st-avviso-on'].checked), ora: f['st-avviso-ora'] ? f['st-avviso-ora'].value || '21:00' : '21:00' },
                    suono: sveglieTurno().suono, luce: sveglieTurno().luce };
         scriviLocale('aec.sveglieTurno', st);
+        var pr = $('[data-prossime]', f); if (pr) pr.textContent = testoProssime();
         programmaSveglieTurno(true).then(function (r) {
           var av = $('#st-avviso', f); if (!av) return;
           var msg = [];
@@ -3349,7 +3355,7 @@
         Native.audio.sveglia(sv).then(function () {
           var l2 = sveglie().filter(function (x) { return !(x.ora === sv.ora && x.minuti === sv.minuti && (x.giorni || []).join() === sv.giorni.join()); });
           l2.push(sv); l2.sort(function (a, b) { return a.ora * 60 + a.minuti - b.ora * 60 - b.minuti; });
-          scriviLocale('aec.sveglie', l2);
+          salvaSveglie(l2);
           nuova = { ora: sv.ora, minuti: sv.minuti, giorni: [], nome: '', vibra: true };
           toast('⏰ Sveglia ' + oraSv(sv) + ' ' + giorniSv(sv) + ' impostata'); disegnaSv();
         }).catch(erroreSveglia);
@@ -3409,6 +3415,7 @@
   }
   if (Native.isApp) document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { verificaModo(); mandaImportanti(); leggiCambiSveglie(); } });
   leggiCambiSveglie();
+  if (Native.isApp) Native.audio.salvaNomiSveglie(sveglie());
 
   // ---------- avvio ----------
   Native.creaCanale().then(function () { if (Native.isApp) Native.permesso(); });

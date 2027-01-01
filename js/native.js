@@ -175,6 +175,11 @@ var Native = (function () {
         .then(function (r) { return { cambi: JSON.parse(r[0].value || '{}'), extra: JSON.parse(r[1].value || '[]') }; })
         .catch(function () { return { cambi: {}, extra: [] }; });
     },
+    // titoli delle sveglie create da A&C nell'Orologio: il widget li mostra (Android non li fa leggere)
+    salvaNomiSveglie: function (l) {
+      if (!Prefs) return Promise.resolve();
+      return Prefs.set({ key: 'sveglieNomi', value: JSON.stringify(l || []) }).then(function () { return AudioPl && AudioPl.aggiornaWidget ? AudioPl.aggiornaWidget() : null; }).catch(function () {});
+    },
     salvaCambiSveglie: function (cambi) { return Prefs ? Prefs.set({ key: 'svegliaCambi', value: JSON.stringify(cambi) }) : Promise.resolve(); },
     // indirizzo e chiave dello script per il widget (comandi da fuori casa)
     salvaScript: function (o) { return Prefs ? Prefs.set({ key: 'scriptCasa', value: JSON.stringify(o || {}) }).catch(function () {}) : Promise.resolve(); },
