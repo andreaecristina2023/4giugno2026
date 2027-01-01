@@ -306,7 +306,19 @@ public class SvegliaTurno extends BroadcastReceiver {
             AlarmManager.AlarmClockInfo a = ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).getNextAlarmClock();
             if (a == null || a.getTriggerTime() <= System.currentTimeMillis()) return 0;
             PendingIntent chi = a.getShowIntent();
-            return chi != null && c.getPackageName().equals(chi.getCreatorPackage()) ? 0 : a.getTriggerTime();
+            String pk = chi == null || chi.getCreatorPackage() == null ? "" : chi.getCreatorPackage();
+            return c.getPackageName().equals(pk) || calendario(pk) ? 0 : a.getTriggerTime();
+        } catch (Exception e) { return 0; }
+    }
+
+    /** I promemoria del calendario passano dallo stesso elenco di Android, ma non sono sveglie ("Spazio di archiviazione in Calendario"). */
+    static boolean calendario(String pk) { return pk.contains("calendar"); }
+
+    /** Ora del promemoria del calendario che Android dà come prossima sveglia, 0 se non è un promemoria: le sveglie dell'Orologio dopo non si vedono. */
+    static long promemoriaCalendario(Context c) {
+        try {
+            AlarmManager.AlarmClockInfo a = ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).getNextAlarmClock();
+            return a != null && a.getTriggerTime() > System.currentTimeMillis() && calendario(a.getShowIntent().getCreatorPackage()) ? a.getTriggerTime() : 0;
         } catch (Exception e) { return 0; }
     }
 

@@ -119,6 +119,8 @@ public class SvegliaPopup extends Activity {
         });
         tasto(r, p == null ? "Imposta" : "Salva", true, this::salva);
 
+        long cal = SvegliaTurno.promemoriaCalendario(this);
+        if (cal > 0) testo(SvegliaTurno.giorno(cal) + " alle " + SvegliaTurno.hhmm(cal) + " c'è un promemoria del calendario: finché non passa, le sveglie dell'Orologio dopo quell'ora qui non si vedono.", 12, muschio, false).setPadding(dp(4), dp(8), dp(4), 0);
         if (p != null) collegamento("+ Aggiungi un'altra sveglia", () -> carica(null));
         collegamento("Apri l'Orologio ›", this::apriOrologio);
     }
