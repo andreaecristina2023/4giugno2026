@@ -521,7 +521,13 @@ var Viaggi = (function () {
     });
   }
   // codice dell'aeroporto scritto nel campo: «BLQ Bologna», «Bologna BLQ» oppure solo «blq»
-  function codiceAer(t) { t = String(t || '').trim(); var m = /^[a-z]{3}$/i.test(t) ? [t.toUpperCase()] : t.match(/\b[A-Z]{3}\b/); return m ? m[0] : ''; }
+  var CAMPI_TRATTA = ['da', 'a', 'data', 'ora', 'dataArrivo', 'arrivo', 'compagnia', 'numero', 'pnr', 'posto'];
+  function codiceAer(t) {
+    t = String(t || '').trim(); var m = /^[a-z]{3}$/i.test(t) ? [t.toUpperCase()] : t.match(/\b[A-Z]{3}\b/); if (m) return m[0];
+    // solo il nome della città, es. «Entebbe»
+    var n = t.toLowerCase(), o = n && PrezziVoli.cercaAeroporti(t).filter(function (x) { return x.n.split(' – ')[0].toLowerCase() === n; })[0];
+    return o ? o.c : '';
+  }
   function conCodice(cod) { var n = PrezziVoli.nomeAeroporto(cod).split(' – ')[0].replace(new RegExp('\\s+' + cod + '$'), ''); return cod + (n ? ' ' + n : ''); }
   // volo nuovo già avviato: il primo dalla tratta monitorata con la stessa partenza, il secondo è il ritorno del primo
   function voloProposto(v) {
@@ -547,8 +553,9 @@ var Viaggi = (function () {
   function numeroPulito(n) { return String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function nomeCompagnia(t) { var sig = numeroPulito(t.numero).slice(0, 2), c = COMPAGNIE.filter(function (x) { return x[1] && x[1] === sig; })[0]; return c ? c[0] : t.compagnia || ''; }
   // aeroporti suggeriti mentre si scrive e, con Da, A e data, gli orari dei voli: il tocco compila tutto il modulo
-  function orariVolo(f, mettiTappe) {
-    var esc = ui.esc, el = f.elements;
+  // el = campi della tratta; opz = { tappe(), scrivi(campi, tappe dopo), stato(), torna(stato) }
+  function orariVolo(el, opz) {
+    var esc = ui.esc;
     ['da', 'a'].forEach(function (nome) {
       var inp = el[nome], box = document.createElement('div');
       box.className = 'sugg-aer'; box.hidden = true; inp.autocomplete = 'off';
@@ -558,7 +565,7 @@ var Viaggi = (function () {
         box.innerHTML = l.map(function (o) { return '<button type="button" data-cod="' + esc(o.c) + '"><b>' + esc(o.c) + '</b> ' + esc(o.n) + ' <small>' + esc(o.p) + '</small></button>'; }).join('');
         box.hidden = !l.length;
       });
-      box.addEventListener('click', function (e) { var b = e.target.closest('[data-cod]'); if (!b) return; inp.value = conCodice(b.dataset.cod); box.hidden = true; box.innerHTML = ''; stato(); });
+      box.addEventListener('click', function (e) { var b = e.target.closest('[data-cod]'); if (!b) return; inp.value = conCodice(b.dataset.cod); box.hidden = true; box.innerHTML = ''; inp.dispatchEvent(new Event('input')); box.hidden = true; box.innerHTML = ''; stato(); });
     });
     var zona = document.createElement('div');
     zona.className = 'orari-volo';
@@ -592,7 +599,7 @@ var Viaggi = (function () {
       tasto.disabled = true; nota.textContent = 'Cerco i voli ' + q.da + ' → ' + q.a + '…'; lista.innerHTML = '';
       Store.chiama('voli_orari', q).then(function (r) {
         var l = r.voli || []; if (l.length) orariSalvati(k, l);
-        if (mia !== attesa || !f.isConnected) return;
+        if (mia !== attesa || !zona.isConnected) return;
         mostra(l); if (r.rimaste != null) nota.textContent += ' Ricerche rimaste questo mese: ' + r.rimaste + '.';
       }).catch(function (e) {
         if (mia !== attesa) return;
@@ -603,9 +610,19 @@ var Viaggi = (function () {
       var b = e.target.closest('[data-volo]'); if (!b) return;
       var campi = function (t) { return { compagnia: nomeCompagnia(t), numero: numeroPulito(t.numero), da: conCodice(t.da), a: conCodice(t.a), data: t.parte.slice(0, 10), ora: t.parte.slice(11, 16), dataArrivo: t.arriva.slice(0, 10), arrivo: t.arriva.slice(11, 16) }; };
       var x = voli[+b.dataset.volo], c = campi(x.t[0]);
-      Object.keys(c).forEach(function (k) { el[k].value = c[k]; });
-      mettiTappe(x.t.slice(1).map(function (t) { return Object.assign({ pnr: '', posto: '' }, campi(t)); }));
-      lista.innerHTML = ''; nota.textContent = '✓ Compilato: ' + c.numero + ', ' + c.ora + ' → ' + c.arrivo + (x.t.length > 1 ? ' e tappe successive' : '') + '. Controlla e tocca Salva.';
+      var prima = opz.stato(), vecchie = opz.tappe(), arrivo = x.t[x.t.length - 1].a;
+      // le tappe già inserite restano se proseguono da dove arriva il volo scelto (es. scelgo Bologna → Istanbul e c'è già Istanbul → Entebbe)
+      var i0 = -1; vecchie.forEach(function (t, i) { if (i0 < 0 && codiceAer(t.da) === arrivo) i0 = i; });
+      var resto = i0 >= 0 ? vecchie.slice(i0) : [], tolte = vecchie.length - resto.length;
+      var dopo = x.t.slice(1).map(function (t) {
+        var n = campi(t), v = vecchie.filter(function (y) { return codiceAer(y.da) === t.da && codiceAer(y.a) === t.a; })[0];
+        return Object.assign({ pnr: v && v.pnr || el.pnr.value.trim(), posto: v && v.posto || '' }, n);
+      });
+      var z = opz.scrivi(c, dopo.concat(resto)) || zona, n = z.querySelector('p');
+      z.querySelector('.orari-lista').innerHTML = '';
+      n.textContent = '✓ Compilato: ' + c.numero + ', ' + c.ora + ' → ' + c.arrivo + (dopo.length ? ' e ' + (dopo.length === 1 ? '1 tappa' : dopo.length + ' tappe') : '') + (resto.length ? '. Tappe successive tenute' : tolte > dopo.length ? '. Attenzione: ho tolto le tappe che c\'erano' : '') + '. Controlla e tocca Salva. ';
+      var u = document.createElement('button'); u.type = 'button'; u.className = 'btn secondario piccolo'; u.textContent = '↩ Torna com\'era';
+      u.onclick = function () { opz.torna(prima); ui.toast('Rimesso com\'era'); }; n.appendChild(u);
     });
     ['da', 'a', 'data'].forEach(function (n) { el[n].addEventListener('change', stato); });
     stato();
@@ -616,21 +633,55 @@ var Viaggi = (function () {
     var dati = s || preset || (sez === 'voli' ? voloProposto(v) : sez === 'hotel' ? { checkin: v.data, checkout: v.fine } : { tipo: 'eVisa' });
     var tappeIn = sez === 'voli' ? (dati.tappe || []).map(function (t) { return Object.assign({}, t); }) : null;
     var tappeAttive = tappeIn;
+    // tratta prima della tappa i: il volo principale o la tappa precedente
+    function trattaPrima(f, i) {
+      if (i > 0) return tappeAttive[i - 1];
+      var o = {}; CAMPI_TRATTA.forEach(function (k) { o[k] = f.elements[k] ? f.elements[k].value.trim() : ''; }); return o;
+    }
+    function notaScalo(f, i) {
+      var p = trattaPrima(f, i), t = tappeAttive[i], x = codiceAer(p.a), y = codiceAer(t.da);
+      if (x && y && x !== y) return '⚠ La tratta prima arriva a ' + x + ', questa parte da ' + y;
+      var g = p.dataArrivo || p.data; if (!g || !p.arrivo || !t.data || !t.ora) return '';
+      var min = Math.round((new Date(t.data + 'T' + t.ora) - new Date(g + 'T' + p.arrivo)) / 60000);
+      return min < 0 ? '⚠ Parte prima dell\'arrivo della tratta precedente' : 'Scalo' + (x ? ' a ' + x : '') + ': ' + Math.floor(min / 60) + 'h ' + (min % 60) + 'm';
+    }
+    function titoloTappa(i) { var t = tappeAttive[i], r = [codiceAer(t.da) || t.da, codiceAer(t.a) || t.a]; return 'Tappa ' + (i + 1) + (r[0] || r[1] ? ' · ' + (r[0] || '…') + ' → ' + (r[1] || '…') : ''); }
     function righeTappe(f) {
       var box = f.querySelector('#tappe-lista'); if (!box) return;
+      var campo = function (t, k, et, tipo, ph) { return '<label class="campo">' + et + '<input type="' + tipo + '" data-k="' + k + '" value="' + ui.esc(t[k] || '') + '"' + (k === 'compagnia' ? ' list="lista-compagnie"' : '') + (ph ? ' placeholder="' + ph + '"' : '') + '></label>'; };
       box.innerHTML = tappeAttive.map(function (t, i) {
-        var campo = function (k, tipo, ph, etic) { return '<input type="' + tipo + '" data-tappa="' + i + '" data-k="' + k + '" value="' + ui.esc(t[k] || '') + '"' + (k === 'compagnia' ? ' list="lista-compagnie"' : '') + (ph ? ' placeholder="' + ph + '"' : '') + ' aria-label="' + etic + ' tappa ' + (i + 1) + '">'; };
-        return '<div class="tappa-riga"><div class="tappa-testa">' + campo('compagnia', 'text', 'Compagnia', 'Compagnia') + campo('numero', 'text', 'Volo', 'Volo') + campo('da', 'text', 'Da', 'Partenza') + campo('a', 'text', 'A', 'Arrivo') +
-          '<button type="button" class="btn secondario piccolo" data-togli-tappa="' + i + '" aria-label="Togli tappa">−</button></div>' +
-          '<div class="tappa-date">' + campo('data', 'date', '', 'Data partenza') + campo('ora', 'time', '', 'Ora partenza') + campo('dataArrivo', 'date', '', 'Data arrivo') + campo('arrivo', 'time', '', 'Ora arrivo') + '</div>' +
-          '<div class="tappa-date tappa-due">' + campo('pnr', 'text', 'PNR', 'Codice prenotazione') + campo('posto', 'text', 'Posti', 'Posti') + '</div></div>';
+        return '<section class="tappa" data-tappa="' + i + '"><div class="tappa-capo"><b></b><button type="button" class="togli" aria-label="Togli tappa ' + (i + 1) + '">✕</button></div><p class="testo-muto tappa-scalo"></p>' +
+          campo(t, 'da', 'Da', 'text', 'Città o codice') + campo(t, 'a', 'A', 'text', 'Città o codice') +
+          '<div class="due">' + campo(t, 'data', 'Data partenza', 'date') + campo(t, 'ora', 'Ora partenza', 'time') + '</div>' +
+          '<div class="due">' + campo(t, 'dataArrivo', 'Data arrivo', 'date') + campo(t, 'arrivo', 'Ora arrivo', 'time') + '</div>' +
+          '<div class="due">' + campo(t, 'compagnia', 'Compagnia', 'text', 'Scegli o scrivi') + campo(t, 'numero', 'Numero volo', 'text', 'Es. LH291') + '</div>' +
+          '<div class="due">' + campo(t, 'pnr', 'PNR', 'text') + campo(t, 'posto', 'Posti', 'text', 'Es. 23A') + '</div></section>';
       }).join('');
-      box.querySelectorAll('[data-tappa]').forEach(function (inp) { inp.oninput = function () {
-        tappeAttive[+inp.dataset.tappa][inp.dataset.k] = inp.value.trim();
-        if (inp.dataset.k === 'compagnia') completaSigla(inp, box.querySelector('[data-tappa="' + inp.dataset.tappa + '"][data-k="numero"]'));
-      }; });
-      box.querySelectorAll('[data-togli-tappa]').forEach(function (b) { b.onclick = function () { tappeAttive.splice(+b.dataset.togliTappa, 1); righeTappe(f); }; });
+      box.querySelectorAll('.tappa').forEach(function (sez) {
+        var i = +sez.dataset.tappa, el = {};
+        sez.querySelectorAll('[data-k]').forEach(function (inp) {
+          el[inp.dataset.k] = inp;
+          inp.addEventListener('input', function () {
+            tappeAttive[i][inp.dataset.k] = inp.value.trim();
+            if (inp.dataset.k === 'compagnia') { completaSigla(inp, el.numero); tappeAttive[i].numero = el.numero.value.trim(); }
+            scriviCapi(f);
+          });
+        });
+        sez.querySelector('.togli').onclick = function () { if (!tappeAttive[i].a || window.confirm('Togliere la tappa ' + (i + 1) + '?')) { tappeAttive.splice(i, 1); righeTappe(f); } };
+        orariVolo(el, {
+          tappe: function () { return tappeAttive.slice(i + 1); },
+          scrivi: function (c, dopo) { Object.assign(tappeAttive[i], c); tappeAttive = tappeAttive.slice(0, i + 1).concat(dopo); righeTappe(f); return f.querySelector('.tappa[data-tappa="' + i + '"] .orari-volo'); },
+          stato: function () { return JSON.stringify(tappeAttive); },
+          torna: function (st) { tappeAttive = JSON.parse(st); righeTappe(f); }
+        });
+      });
+      scriviCapi(f);
     }
+    function scriviCapi(f) {
+      f.querySelectorAll('.tappa').forEach(function (sez) { var i = +sez.dataset.tappa, n = notaScalo(f, i), p = sez.querySelector('.tappa-scalo'); sez.querySelector('.tappa-capo b').textContent = titoloTappa(i); p.textContent = n; p.hidden = !n; p.classList.toggle('avviso', n.charAt(0) === '⚠'); });
+    }
+    function datiVolo(f) { var o = {}; CAMPI_TRATTA.concat('note').forEach(function (k) { o[k] = f.elements[k].value; }); o.tappe = JSON.parse(JSON.stringify(tappeAttive)); return o; }
+    function mettiVolo(f, o) { CAMPI_TRATTA.concat('note').forEach(function (k) { f.elements[k].value = o[k] || ''; }); tappeAttive = JSON.parse(JSON.stringify(o.tappe || [])); righeTappe(f); }
     var opzHotel = {
       extraHtml: '<div class="campo posizione-campo"><span>Posizione sulla mappa</span><span class="aiuto" id="pos-stato">' + (dati.lat != null ? 'Posizione segnata' : 'Non ancora segnata') + '</span><div class="posizione-azioni"><button type="button" class="btn secondario piccolo" id="loc-hotel">📍 Localizza</button><button type="button" class="btn secondario piccolo" id="scegli-hotel">🗺️ Scegli sulla mappa</button></div>' +
         '<label class="campo">Coordinate o link Google Maps<span class="aiuto">Facoltativo: incolla coordinate o link, in alternativa a «Localizza».</span><input type="text" name="coordinate" placeholder="Es. 44.12, 11.23"></label>' +
@@ -668,11 +719,24 @@ var Viaggi = (function () {
       }
     };
     var opzVoli = sez === 'voli' ? {
-      extraHtml: '<datalist id="lista-compagnie">' + COMPAGNIE.map(function (c) { return '<option value="' + c[0] + '">'; }).join('') + '</datalist><div class="campo tappe-campo"><span>Tappe successive</span><span class="aiuto">Per voli con scali o cambi: ogni tappa è un volo in più dello stesso viaggio.</span><div id="tappe-lista"></div><div class="tappe-azioni"><button type="button" class="btn secondario piccolo" id="aggiungi-tappa">+ Aggiungi tappa</button><button type="button" class="btn secondario piccolo" id="ar-volo" title="Crea il volo di ritorno con le tratte invertite">⇄ A/R</button></div></div>',
+      extraHtml: (s && (s.versioni || []).length ? '<details class="versioni"><summary>↩ Versioni precedenti</summary>' + s.versioni.map(function (x, i) { return '<button type="button" data-versione="' + i + '"><b>' + ui.esc([x.da, x.a].concat((x.tappe || []).map(function (t) { return t.a; })).filter(Boolean).join(' → ')) + '</b><small>' + ui.esc([x.numero].concat((x.tappe || []).map(function (t) { return t.numero; })).filter(Boolean).join(' + ') + ' · fino al ' + new Date(x.quando).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })) + '</small></button>'; }).join('') + '</details>' : '') + '<datalist id="lista-compagnie">' + COMPAGNIE.map(function (c) { return '<option value="' + c[0] + '">'; }).join('') + '</datalist><div class="campo tappe-campo"><span>Tappe successive</span><span class="aiuto">Per voli con scali o cambi: ogni tappa è un volo in più dello stesso viaggio.</span><div id="tappe-lista"></div><div class="tappe-azioni"><button type="button" class="btn secondario piccolo" id="aggiungi-tappa">+ Aggiungi tappa</button><button type="button" class="btn secondario piccolo" id="ar-volo" title="Crea il volo di ritorno con le tratte invertite">⇄ A/R</button></div></div>',
       dopo: function (f) {
-        orariVolo(f, function (tappe) { tappeAttive = tappe; righeTappe(f); });
+        orariVolo(f.elements, {
+          tappe: function () { return tappeAttive; },
+          scrivi: function (c, dopo) { Object.keys(c).forEach(function (k) { f.elements[k].value = c[k]; }); tappeAttive = dopo; righeTappe(f); return null; },
+          stato: function () { return JSON.stringify(datiVolo(f)); },
+          torna: function (st) { mettiVolo(f, JSON.parse(st)); var z = f.querySelector('.orari-volo'); z.querySelector('p').textContent = ''; }
+        });
+        CAMPI_TRATTA.forEach(function (k) { f.elements[k].addEventListener('input', function () { scriviCapi(f); }); });
+        f.querySelectorAll('[data-versione]').forEach(function (b) { b.onclick = function () { mettiVolo(f, s.versioni[+b.dataset.versione]); ui.toast('Versione ripresa: controlla e tocca Salva'); }; });
         f.elements.compagnia.addEventListener('input', function () { completaSigla(f.elements.compagnia, f.elements.numero); });
-        f.querySelector('#aggiungi-tappa').onclick = function () { tappeAttive.push({ numero: '', da: '', a: '', ora: '' }); righeTappe(f); };
+        f.querySelector('#aggiungi-tappa').onclick = function () { 
+          // parte già da dove e quando arriva la tratta prima, con la stessa prenotazione
+          var p = trattaPrima(f, tappeAttive.length);
+          tappeAttive.push({ da: p.a || '', a: '', data: p.dataArrivo || p.data || '', ora: '', dataArrivo: p.dataArrivo || p.data || '', arrivo: '', compagnia: p.compagnia || '', numero: siglaDi(p.compagnia) || numeroPulito(p.numero).slice(0, 2), pnr: p.pnr || '', posto: '' });
+          righeTappe(f);
+          var n = f.querySelector('.tappa:last-child'); n.scrollIntoView({ block: 'start', behavior: 'smooth' }); n.querySelector('[data-k="a"]').focus({ preventScroll: true });
+        };
         f.querySelector('#ar-volo').onclick = function () {
           // ritorno: tratte invertite in ordine inverso, orari e date da reimpostare
           var legs = [{ da: f.elements.da.value.trim(), a: f.elements.a.value.trim() }].concat(tappeAttive.map(function (t) { return { da: t.da || '', a: t.a || '' }; }));
@@ -697,7 +761,13 @@ var Viaggi = (function () {
         return true; },
       salva: function (o) {
         if (!v[sez]) v[sez] = [];
-        if (s) { var t = v[sez].filter(function (x) { return x.id === idSotto; })[0]; Object.keys(o).forEach(function (k) { t[k] = o[k]; }); }
+        if (s) { var t = v[sez].filter(function (x) { return x.id === idSotto; })[0];
+          if (sez === 'voli') { // tengo le ultime 3 versioni: una modifica sbagliata si recupera dal modulo
+            var vecchio = {}; CAMPI_TRATTA.concat('note', 'tappe').forEach(function (k) { vecchio[k] = t[k] || (k === 'tappe' ? [] : ''); });
+            var uguale = CAMPI_TRATTA.concat('note').every(function (k) { return String(vecchio[k]) === String(o[k] || ''); }) && JSON.stringify(vecchio.tappe) === JSON.stringify(o.tappe || []);
+            if (!uguale) { vecchio.quando = Date.now(); t.versioni = [vecchio].concat(t.versioni || []).slice(0, 3); }
+          }
+          Object.keys(o).forEach(function (k) { t[k] = o[k]; }); }
         else { o.id = C.nuovoId(); o.allegati = []; if (dati.docRif) o.docRif = dati.docRif; v[sez].push(o); }
         if (sez === 'voli') v[sez].forEach(function (x) { if (x.da) x.da = x.da.toUpperCase().slice(0, 1) + x.da.slice(1); });
         Store.upsert(v); ui.toast(s ? 'Salvato' : def.uno.charAt(0).toUpperCase() + def.uno.slice(1) + ' aggiunto: puoi allegare i file');

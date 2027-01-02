@@ -870,3 +870,17 @@ h2 small:not(:empty) { margin-left: 0; padding-left: 6px; }
 .popup-tasti { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
 .popup-tasti .sc-chiama { margin: 0; background: none; border: 0; padding: 6px 0; font: inherit; font-weight: 700; color: #23506B; text-decoration: none; cursor: pointer; }
 .lista-cat { display: grid; gap: 14px; }
+/* tappe del volo: stessi campi e stessa griglia del volo principale */
+.tappa { display: grid; gap: 14px; border: 1px solid var(--confine); border-radius: 14px; padding: 12px 12px 14px; margin-bottom: 10px; scroll-margin-top: 60px; }
+.tappa .due { margin: 0; }
+.tappa .campo { margin: 0; min-width: 0; }
+.tappa .campo input { width: 100%; min-width: 0; }
+.tappa-capo { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tappa-capo b { font-size: 17px; }
+.tappa-capo .togli { border: 0; background: none; color: var(--muschio); font-size: 18px; min-width: 44px; min-height: 44px; margin: -8px -8px -8px 0; cursor: pointer; }
+.tappa-scalo { margin: -8px 0 0; }
+.tappa-scalo.avviso { color: var(--sangiovese); font-weight: 700; }
+.orari-volo p .btn { display: block; margin-top: 8px; }
+.versioni summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.versioni button { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 6px; border: 1px solid var(--confine); border-radius: 12px; background: var(--superficie); color: inherit; font: inherit; cursor: pointer; }
+.versioni small { display: block; color: var(--muschio); font-size: 14px; }
