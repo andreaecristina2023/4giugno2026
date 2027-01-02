@@ -962,10 +962,10 @@ var Viaggi = (function () {
       .catch(function () { return null; }); // offline: non salvo nulla, riprova più tardi
   }
   // ---------- categorie dei punti: «emoji Nome» nel campo simbolo ----------
-  var SIMBOLI_LUOGO = ['🍽️ Ristorante', '🍕 Pizzeria', '☕ Bar o caffè', '🍦 Gelateria o dolci', '🍷 Enoteca o pub', '🏛️ Museo', '🏰 Castello o monumento', '⛪ Chiesa o tempio', '🏞️ Panorama o natura', '🥾 Trekking', '🏖️ Spiaggia', '🎡 Divertimento', '♨️ Terme', '🎤 Concerto o evento', '🛍️ Negozio', '🛒 Supermercato', '🚆 Stazione', '✈️ Aeroporto', '⛴️ Porto', '🚗 Noleggio auto', '🅿️ Parcheggio', '⛽ Distributore', '🏥 Ospedale o farmacia', '🚒 Caserma dei pompieri', '🏢 Uffici pubblici', '💳 Banca o cambio', '📍 Altro'];
+  var SIMBOLI_LUOGO = ['🍽️ Ristorante', '🍕 Pizzeria', '☕ Bar o caffè', '🍦 Gelateria o dolci', '🍷 Enoteca o pub', '🏛️ Museo', '🏰 Castello o monumento', '⛪ Chiesa o tempio', '🏞️ Panorama o natura', '🥾 Trekking', '🏖️ Spiaggia', '🎡 Divertimento', '♨️ Terme', '🎤 Concerto o evento', '🛍️ Negozio', '🛒 Supermercato', '🚆 Stazione', '✈️ Aeroporto', '⛴️ Porto', '🚗 Noleggio auto', '🅿️ Parcheggio', '⛽ Distributore', '🏥 Ospedale o farmacia', '🚒 Pompieri', '🏢 Uffici pubblici', '💳 Banca o cambio', '📍 Altro'];
   var CAT_HOTEL = '🏨 Hotel', CAT_AUTO = '✨ Automatica (dal nome)', CAT_ALTRO = '📍 Altro';
   // nomi usati prima: valgono come la categoria nuova
-  var CAT_VECCHIE = { '🍕 Pizzeria o bar': '🍕 Pizzeria', '⛪ Chiesa': '⛪ Chiesa o tempio' };
+  var CAT_VECCHIE = { '🚒 Caserma dei pompieri': '🚒 Pompieri', '🍕 Pizzeria o bar': '🍕 Pizzeria', '⛪ Chiesa': '⛪ Chiesa o tempio' };
   function catDi(x) { var c = String(x && x.simbolo || '').trim(); return CAT_VECCHIE[c] || c || CAT_ALTRO; }
   function nomeCat(c) { return String(c).replace(/^\S+\s+/, '') || c; }
   // categorie pronte più quelle scritte a mano in qualunque viaggio (quindi anche dall'altro telefono)
@@ -991,7 +991,7 @@ var Viaggi = (function () {
     [/\b(enotec\w*|winery|wine|cantin\w*|pub|brewery|birr\w*|cocktail\w*|taproom|cervecer\w*)\b/, '🍷 Enoteca o pub'], [/\b(caffe\w*|cafe\w*|coffee|bar|tea ?house|tea room)\b/, '☕ Bar o caffè'],
     [/\b(ristorant\w*|restaurant\w*|trattori\w*|osteri\w*|agriturism\w*|piadin\w*|braceri\w*|tavern\w*|taberna|bistro\w*|brasserie|grill|burger\w*|sushi|ramen|izakaya|noodle\w*|kebab|tapas|steak\w*|food|kitchen|cucina|diner)\b/, '🍽️ Ristorante'],
     [/\b(muse\w*|galleri\w*|gallery|pinacotec\w*|exhibition)\b/, '🏛️ Museo'], [/\b(chies\w*|church|cattedral\w*|cathedral|duomo|basilic\w*|abbazi\w*|abbey|santuari\w*|shrine|temple|tempio|mosque|moschea|sinagoga|synagogue|monaster\w*|eglise|iglesia)\b/, '⛪ Chiesa o tempio'],
-    [/\b(vigili del fuoco|vvf|pompier\w*|fire ?(station|department|dept|brigade|house)|firehouse|bomber(os|s)|bombeiros|sapeurs|feuerwehr\w*|feuerwache|brandweer\w*)\b|消防/, '🚒 Caserma dei pompieri'],
+    [/\b(vigili del fuoco|vvf|pompier\w*|fire ?(station|department|dept|brigade|house)|firehouse|bomber(os|s)|bombeiros|sapeurs|feuerwehr\w*|feuerwache|brandweer\w*)\b|消防/, '🚒 Pompieri'],
     [/\b(municipio|comune di|palazzo comunale|city hall|town hall|rathaus|ayuntamiento|mairie|hotel de ville|prefettura|questura|anagrafe|ambasciata|embassy|consolato|consulate|tribunale|courthouse|agenzia delle entrate|inps|uffici\w* (postal\w*|pubblic\w*|comunal\w*)|poste italiane|post office|carabinieri|polizia|police)\b/, '🏢 Uffici pubblici'],
     [/\b(castell\w*|castle|rocca|fortezza|fort|torre|tower|monument\w*|palazzo|palace|nuragh\w*|rovine|ruins|arco|ponte|bridge)\b/, '🏰 Castello o monumento'],
     [/\b(spiaggi\w*|beach|playa|plage|lido|cala)\b/, '🏖️ Spiaggia'], [/\b(term\w{1}|spa|onsen|hammam|hot spring\w*)\b/, '♨️ Terme'], [/\b(sentiero|trail|trekking|hike|hiking|rifugio)\b/, '🥾 Trekking'],
