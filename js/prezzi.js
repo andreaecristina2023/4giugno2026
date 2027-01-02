@@ -379,6 +379,7 @@ var PrezziVoli = (function () {
 
   return {
     init: function (u) { ui = u; if (Store.configurato()) setTimeout(function () { aggiorna(false); }, 2500); },
-    htmlSezione: htmlSezione, click: click, aggiorna: aggiorna, apriModulo: apriModulo, tratte: tratte
+    htmlSezione: htmlSezione, click: click, aggiorna: aggiorna, apriModulo: apriModulo, tratte: tratte,
+    cercaAeroporti: cercaAeroporti, nomeAeroporto: nomeAeroporto
   };
 })();

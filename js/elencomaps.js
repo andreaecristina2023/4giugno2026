@@ -30,6 +30,8 @@ var ElencoMaps = (function () {
     return 'https://www.google.com/maps/preview/entitylist/getlist?authuser=0&hl=it&gl=it&pb=' + encodeURIComponent('!1m1!1s' + id + '!2e2!3e2!4i' + MASSIMO + '!16b1');
   }
   function pulito(t, max) { return typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, max) : ''; }
+  // impronta corta del punto: serve a ricordare quelli già visti, anche se poi tolti dal viaggio
+  function impronta(t) { var h = 5381, g = 52711; for (var i = 0; i < t.length; i++) { h = (h * 33 ^ t.charCodeAt(i)) >>> 0; g = (g * 31 + t.charCodeAt(i)) >>> 0; } return h.toString(36) + (g % 46656).toString(36); }
   function interpreta(testo) {
     var d;
     try { d = JSON.parse(String(testo || '').replace(/^\)\]\}'\s*/, '')); } catch (e) { throw new Error('Google Maps non ha restituito l\'elenco'); }
@@ -40,7 +42,8 @@ var ElencoMaps = (function () {
       var luogo = x && x[1] || [], c = luogo[5] || [], lat = c[2], lon = c[3];
       if (typeof lat !== 'number' || typeof lon !== 'number' || (lat === 0 && lon === 0)) { senza++; return; }
       var ind = pulito(luogo[4], 160) || pulito(luogo[2], 160);
-      punti.push({ nome: pulito(x[2], 100) || ind || 'Punto', nota: pulito(x[3], 200), indirizzo: ind, lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
+      var cod = Array.isArray(luogo[6]) && luogo[6].length ? luogo[6].join(':') : lat.toFixed(4) + ',' + lon.toFixed(4);
+      punti.push({ k: impronta(cod), nome: pulito(x[2], 100) || ind || 'Punto', nota: pulito(x[3], 200), indirizzo: ind, lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
     });
     return { nome: pulito(r[4], 80), punti: punti, senza: senza, troncato: r[8].length >= MASSIMO };
   }
@@ -65,7 +68,7 @@ var ElencoMaps = (function () {
       var cod = codiceElenco(u); if (!cod) return { altro: u };
       return daTelefono(urlElenco(cod), 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36').then(function (r) {
         if (r.status !== 200) throw new Error('Google Maps ha risposto ' + r.status);
-        return interpreta(typeof r.data === 'string' ? r.data : JSON.stringify(r.data));
+        return Object.assign(interpreta(typeof r.data === 'string' ? r.data : JSON.stringify(r.data)), { codice: cod });
       });
     });
   }
@@ -74,7 +77,7 @@ var ElencoMaps = (function () {
     var id = codiceElenco(link);
     return (id ? Promise.resolve(link) : Store.chiama('maps_link', { url: link }).then(function (r) { return r.url; })).then(function (u) {
       var cod = codiceElenco(u); if (!cod) return { altro: u };
-      return Store.chiama('maps_elenco', { id: cod }).then(function (r) { return interpreta(r.testo); });
+      return Store.chiama('maps_elenco', { id: cod }).then(function (r) { return Object.assign(interpreta(r.testo), { codice: cod }); });
     }).catch(function (e) {
       if (/Aggiorna lo script/.test(e.message)) throw new Error('Serve lo script nuovo: Altro → ⟳ Aggiorna lo script, poi riprova');
       throw new Error(e.message === 'Failed to fetch' ? 'Nessuna connessione' : e.message);
@@ -93,5 +96,6 @@ var ElencoMaps = (function () {
       return r;
     });
   }
-  return { leggi: leggi, trovaLink: trovaLink, codiceElenco: codiceElenco, interpreta: interpreta };
+  function leggiCodice(cod) { return leggi('https://www.google.com/maps/placelists/list/' + cod); }
+  return { leggi: leggi, leggiCodice: leggiCodice, trovaLink: trovaLink, codiceElenco: codiceElenco, interpreta: interpreta };
 })();

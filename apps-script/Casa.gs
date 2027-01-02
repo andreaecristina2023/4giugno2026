@@ -86,6 +86,7 @@ function doPost(e) {
     else if (req.azione === 'maps_elenco') out = mapsElenco(req.id);
     else if (req.azione === 'voli_prezzi') out = voliPrezzi();
     else if (req.azione === 'voli_controlla') out = voliControlla(req);
+    else if (req.azione === 'voli_orari') out = voliOrari(req);
     else if (req.azione === 'voli_imposta') out = voliImposta(req);
     else if (req.azione === 'luci_elenco') out = luciElenco();
     else if (req.azione === 'luce_comando') out = luceComando(req);
@@ -612,6 +613,25 @@ function voliControlla(req) {
   var out = voliPrezzi(); out.rimaste = ricercheRimaste(); out.errore = err; out.avviso = err ? '' : avvisoPrezzo(m, storico[m.id], r);
   if (out.avviso) inviaTelegram(out.avviso);
   return out;
+}
+// orari dei voli di un giorno (Viaggi → volo → Cerca orari): una ricerca SerpApi solo quando si tocca il tasto, poi 6 ore in memoria
+function voliOrari(req) {
+  var da = aeroporti(req.da), a = aeroporti(req.a), data = String(req.data || '');
+  if (!da || !a) throw new Error('Aeroporti non validi (servono i codici di 3 lettere, es. BLQ)');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Manca la data');
+  if (data < Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyy-MM-dd')) throw new Error('La data è già passata');
+  var cache = CacheService.getScriptCache(), k = 'orari|' + da + '|' + a + '|' + data, gia = cache.get(k);
+  if (gia) return { ok: true, voli: JSON.parse(gia), rimaste: null };
+  var r = serpApi({ engine: 'google_flights', type: 2, outbound_date: data, departure_id: da, arrival_id: a, currency: 'EUR', hl: 'it', gl: 'it', show_hidden: 'true' });
+  var voli = (r.best_flights || []).concat(r.other_flights || []).map(function (x) {
+    return { durata: x.total_duration || null, t: (x.flights || []).map(function (t) {
+      var p = t.departure_airport || {}, q = t.arrival_airport || {};
+      return { compagnia: t.airline || '', numero: t.flight_number || '', da: p.id || '', a: q.id || '', parte: p.time || '', arriva: q.time || '' };
+    }) };
+  }).filter(function (x) { return x.t.length && x.t.every(function (t) { return t.parte && t.arriva; }); })
+    .sort(function (x, y) { return (x.t.length - y.t.length) || (x.t[0].parte < y.t[0].parte ? -1 : 1); }).slice(0, 40);
+  if (voli.length) try { cache.put(k, JSON.stringify(voli), 21600); } catch (e) { /* troppo grande: pazienza */ }
+  return { ok: true, voli: voli, rimaste: ricercheRimaste() };
 }
 function voliImposta(req) {
   var p = PropertiesService.getScriptProperties();

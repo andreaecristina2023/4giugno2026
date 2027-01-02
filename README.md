@@ -107,9 +107,15 @@ Permessi che Android chiede la prima volta (l'app apre da sola la pagina giusta)
 
 **Widget "A&C Comandi"** (tieni premuto sulla home → Widget → A&C): sopra una barra compatta con il modo attivo e ▾ — un tocco apre sopra la home l'**elenco a comparsa** dei modi (icona e nome); sotto otto tasti su quattro colonne e due righe: **Rotazione**, **⏰ Sveglie** (mostra la prossima sveglia, di A&C o dell'Orologio, con sotto il titolo o l'app che la fa suonare — Android non fa leggere i titoli scritti nell'Orologio, si vedono solo quelli delle sveglie create da A&C —, ed è colorato se suona domani o più tardi oggi; il tocco apre una finestrella per cambiarne l'ora solo per quella volta, non farla suonare o aggiungerne una. Quelle dell'Orologio non si possono modificare da fuori: la nuova ora la fa suonare A&C, che chiede all'Orologio di spegnere la vecchia e avvisa se è rimasta accesa), **VPN** (solo sul telefono di Andrea, altrove lo spazio resta vuoto), **DNS** (colorato quando è disattivato o in pausa per la VPN; sull'altro telefono serve lo stesso permesso dato con adb) / **💡 Luce**, **🎨 Colori** (luci), **📺 TV** (telecomando compatto a comparsa: accendi/spegni, muto, sorgente, Home, volume, canali, frecce e OK, Indietro, Esci) e **🔥 Caldaia** (finestrella 1 h / 2 h / Spegni e termostato Auto, −, +; colorato con l'ora di fine quando la caldaia è accesa). Se il widget c'era già, allargalo a 4×3.
 
+## Orari dei voli nel viaggio
+
+Viaggio → **Aggiungi volo**: scrivi città o codice e tocca l'aeroporto, scegli la data e tocca **🔎 Cerca orari**. Toccando il volo si compilano compagnia, numero, orari, date e tappe. Il secondo volo propone già il ritorno del primo. Azione `voli_orari` dello script (Google Flights via SerpApi, stessa chiave del monitoraggio): una ricerca per tratta e giorno, solo quando tocchi il tasto; ripeterla nello stesso giorno dallo stesso telefono non consuma altro.
+
 ## Importa un elenco di Google Maps
 
 Google Maps → Salvati → apri l'elenco → **Condividi** → Copia link (l'elenco deve essere condiviso, non privato). In A&C: viaggio → **⇩ Importa elenco Maps**, incolla il link, scegli i punti e il simbolo. Arrivano nome, nota, indirizzo e posizione; i punti già nel viaggio vengono saltati, quindi lo stesso elenco si può reimportare per prendere solo i nuovi.
+
+**Aggiorna da solo**: l'elenco resta collegato al viaggio (campo `elenchiMaps`, condiviso tra i telefoni). Quando si apre il viaggio, al massimo ogni 10 minuti e fino alla data di fine, A&C aggiunge i posti nuovi; **↻ Aggiorna** lo fa subito, ✕ scollega. Un punto tolto in A&C non torna; un posto tolto da Google Maps resta in A&C.
 
 Nell'app la lettura parte dal telefono; dal sito (o se dal telefono non riesce) passa dallo script, azioni `maps_link` e `maps_elenco`: serve **Altro → ⟳ Aggiorna lo script**. Non usa chiavi né SerpApi, quindi non tocca le ricerche dei voli. Google non offre un servizio ufficiale per gli elenchi: se cambia il formato va aggiornato `js/elencomaps.js`.
 
