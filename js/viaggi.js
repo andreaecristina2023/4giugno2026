@@ -904,7 +904,8 @@ var Viaggi = (function () {
   var mappaCorrente = null;
   function emojiDi(simbolo) { var e = (simbolo || '📍').split(' ')[0]; return /^[\x00-\x7f]+$/.test(e) ? '📍' : e; }
   function simboloFinale(o) { var sc = o.simboloAltro ? o.simboloAltro.trim() : ''; var r = (o.simbolo && o.simbolo.indexOf('Altro') >= 0 && sc) ? sc : (o.simbolo || SIMBOLI_LUOGO[0]); delete o.simboloAltro; return r; }
-  function icona(emoji, colore) {
+  function icona(emoji, colore, piccola) {
+    if (piccola) return L.divIcon({ className: 'pin-luogo piccolo', html: '<span style="--c:' + colore + '">' + emoji + '</span>', iconSize: [28, 28], iconAnchor: [14, 14] });
     return L.divIcon({ className: 'pin-luogo', html: '<span style="--c:' + colore + '">' + emoji + '</span>', iconSize: [38, 38], iconAnchor: [19, 19] });
   }
   // punti da coordinate, link di Google Maps o elenco (uno per riga)
@@ -1151,8 +1152,10 @@ var Viaggi = (function () {
     var Comandi = L.Control.extend({ options: { position: 'topleft' }, onAdd: function () {
       var barra = L.DomUtil.create('div', 'leaflet-bar leaflet-control mappa-comandi');
       var pos = L.DomUtil.create('a', '', barra); pos.href = '#'; pos.title = 'La mia posizione'; pos.setAttribute('aria-label', 'La mia posizione'); pos.textContent = '⌖';
-      var sch = L.DomUtil.create('a', '', barra); sch.href = '#'; sch.title = 'Schermo intero'; sch.setAttribute('aria-label', 'Schermo intero'); sch.textContent = '⛶';
+      var sch = L.DomUtil.create('a', '', barra); sch.href = '#'; sch.title = 'Schermo intero'; sch.setAttribute('aria-label', 'Schermo intero'); sch.textContent = contenitore.parentElement.classList.contains('mappa-piena') ? '✕' : '⛶'; sch.className = 'mappa-intera';
+      var tut = L.DomUtil.create('a', '', barra); tut.href = '#'; tut.title = 'Mostra tutti i punti'; tut.setAttribute('aria-label', 'Mostra tutti i punti'); tut.textContent = '◎';
       L.DomEvent.disableClickPropagation(barra);
+      L.DomEvent.on(tut, 'click', function (e) { L.DomEvent.preventDefault(e); m._toccata = false; if (m._inquadra) m._inquadra(); });
       L.DomEvent.on(pos, 'click', function (e) { L.DomEvent.preventDefault(e); mioPosizione(m); });
       L.DomEvent.on(sch, 'click', function (e) {
         L.DomEvent.preventDefault(e);
@@ -1176,17 +1179,40 @@ var Viaggi = (function () {
   function disegnaMappa(id) {
     var el = document.getElementById('mappa-viaggio'), nota = document.getElementById('mappa-nota');
     if (!el || !nota || !window.L) return;
-    if (mappaCorrente) { mappaCorrente.remove(); mappaCorrente = null; }
+    var v = Store.get(id), luoghi = v ? luoghiViaggio(v) : [], casaMia = (Store.settings().anagrafica || {}).casa || {};
+    var firma = JSON.stringify([id, luoghi, v && v.luoghi || [], casaMia.lat, casaMia.lon, sceltaHotel]);
+    var prima = mappaCorrente, sezione = el.parentElement, ripresa = null;
+    // la pagina si ridisegna a ogni sincronizzazione: se i luoghi sono gli stessi rimetto la mappa che c'era, con zoom e posizione
+    if (prima && prima._firma === firma && !prima._interrotta) {
+      var vecchia = prima.getContainer().parentElement;
+      if (vecchia !== sezione) { sezione.replaceWith(vecchia); prima.invalidateSize({ pan: false }); }
+      return;
+    }
+    if (prima) {
+      if (prima._viaggio === id) ripresa = { centro: prima.getCenter(), zoom: prima.getZoom(), toccata: prima._toccata, satellite: prima._satellite, piena: prima.getContainer().parentElement.classList.contains('mappa-piena') };
+      prima.remove(); mappaCorrente = null;
+    }
     mioPunto = null;
-    var v = Store.get(id), luoghi = v ? luoghiViaggio(v) : [];
-    var m = L.map(el, { scrollWheelZoom: false }), punti = [], mancanti = [];
-    mappaCorrente = m;
-    var mappaBase = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+    var m = L.map(el, { scrollWheelZoom: false }), meta = [], scali = [], mancanti = [];
+    mappaCorrente = m; m._firma = firma; m._viaggio = id; m._toccata = !!(ripresa && ripresa.toccata);
+    el.addEventListener('pointerdown', function () { m._toccata = true; }); // da qui in poi decide lui cosa guardare
+    m._inquadra = inquadra;
+    // inquadra la destinazione (punti e hotel); senza, gli aeroporti; senza, casa
+    function inquadra() {
+      if (m._toccata) return;
+      var p = meta.length ? meta : scali.length ? scali : casaMia.lat != null && casaMia.lon != null ? [[casaMia.lat, casaMia.lon]] : [];
+      if (p.length) m.fitBounds(p, { padding: [30, 30], maxZoom: meta.length ? 15 : 11, animate: false });
+    }
+    var mappaBase = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
     var mappaSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Immagini © Esri' });
     L.control.layers({ 'Mappa': mappaBase, 'Satellite': mappaSat }, null, { position: 'topright' }).addTo(m);
+    (ripresa && ripresa.satellite ? mappaSat : mappaBase).addTo(m);
+    m._satellite = !!(ripresa && ripresa.satellite);
+    m.on('baselayerchange', function (e) { m._satellite = e.layer === mappaSat; });
+    if (ripresa && ripresa.piena) sezione.classList.add('mappa-piena');
     aggiungiComandi(m, el);
-    m.setView([44.5, 11.3], 4);
-    setTimeout(function () { if (mappaCorrente === m) m.invalidateSize(); }, 150);
+    if (ripresa && ripresa.toccata) m.setView(ripresa.centro, ripresa.zoom, { animate: false }); else m.setView([44.5, 11.3], 4);
+    setTimeout(function () { if (mappaCorrente === m) { m.invalidateSize({ pan: false }); inquadra(); } }, 150);
     m.on('click', function (e) {
       if (sceltaHotel && sceltaHotel.viaggio === id) {
         var vv = JSON.parse(JSON.stringify(Store.get(id)));
@@ -1196,22 +1222,22 @@ var Viaggi = (function () {
       }
       apriLuogo(id, e.latlng);
     });
-    var casaMia = (Store.settings().anagrafica || {}).casa || {};
     if (casaMia.lat != null && casaMia.lon != null) {
       var casaPos = [casaMia.lat, casaMia.lon];
       L.marker(casaPos, { icon: icona('🏠', '#1E7F8C'), zIndexOffset: 500 }).bindTooltip('Casa').bindPopup('<b>Casa</b><br>' + Native.linkNaviga({ lat: casaPos[0], lon: casaPos[1] }, '🧭 Naviga', 'naviga-popup')).addTo(m);
-      punti.push(casaPos);
     }
+    var fitti = (v && v.luoghi || []).length > 12; // tanti punti: segnaposto più piccoli, si coprono meno
     (v && v.luoghi || []).forEach(function (x) {
       var pos = [x.lat, x.lon];
-      L.marker(pos, { icon: icona(emojiDi(x.simbolo), '#59665D') }).bindTooltip(x.nome).on('click', function () { apriLuogo(id, null, x); }).addTo(m);
-      punti.push(pos);
+      L.marker(pos, { icon: icona(emojiDi(x.simbolo), '#59665D', fitti) }).bindTooltip(x.nome).on('click', function () { apriLuogo(id, null, x); }).addTo(m);
+      meta.push(pos);
     });
+    inquadra();
     function piazza(pos, l) {
-      if (!el.isConnected || mappaCorrente !== m) return;
+      if (!el.isConnected || mappaCorrente !== m) { m._interrotta = true; return; }
       L.marker(pos, { icon: icona(EMOJI_FISSI[l.tipo] || '📍', l.col) }).bindTooltip(l.etichetta).bindPopup('<b>' + esc(l.etichetta) + '</b><br>' + Native.linkNaviga({ lat: pos[0], lon: pos[1] }, '🧭 Naviga', 'naviga-popup')).addTo(m);
-      punti.push(pos);
-      m.fitBounds(punti, { padding: [24, 24], maxZoom: 13 });
+      (l.tipo === 'voli' ? scali : meta).push(pos);
+      inquadra();
     }
     nota.textContent = luoghi.length ? 'Cerco i luoghi…' : '';
     luoghi.reduce(function (prima, l) {
@@ -1222,13 +1248,13 @@ var Viaggi = (function () {
           if (!pos && l.alt) return new Promise(function (ok) { setTimeout(ok, 1100); }).then(function () { return geocodifica(l.alt); });
           return pos;
         }).then(function (pos) {
-          if (!el.isConnected || mappaCorrente !== m) return;
+          if (!el.isConnected || mappaCorrente !== m) { m._interrotta = true; return; }
           if (!pos) { mancanti.push(l.etichetta); return; }
           piazza(pos, l);
         });
       });
     }, Promise.resolve()).then(function () {
-      if (!el.isConnected || mappaCorrente !== m) return;
+      if (!el.isConnected || mappaCorrente !== m) { m._interrotta = true; return; }
       if (sceltaHotel && sceltaHotel.viaggio === id) {
         nota.innerHTML = 'Tocca la mappa per segnare l\'hotel «' + esc(sceltaHotel.nome) + '». <button type="button" class="btn secondario piccolo" id="annulla-scelta">Annulla</button>';
         nota.querySelector('#annulla-scelta').onclick = function () { sceltaHotel = null; disegnaMappa(id); };

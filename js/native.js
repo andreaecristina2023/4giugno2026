@@ -20,6 +20,7 @@ var Native = (function () {
     AppPl.addListener('backButton', function (ev) {
       var d = document.querySelector('dialog[open]');
       if (d) { d.close(); return; }
+      var piena = document.querySelector('.mappa-piena .mappa-intera'); if (piena) { piena.click(); return; }
       if (location.hash && location.hash !== '#oggi') { location.hash = 'oggi'; return; }
       AppPl.exitApp();
     });

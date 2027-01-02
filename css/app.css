@@ -378,7 +378,7 @@ details.passati[open] summary h2::after { content: ' ⌄'; }
 @media (max-width: 440px) { .tappa-testa { grid-template-columns: 1fr 1fr; } .tappa-testa button { grid-column: 2; justify-self: end; } .tappa-date { grid-template-columns: 1fr 1fr; } }
 .leaflet-bar a, .leaflet-bar a:hover { display: block; width: 34px; height: 34px; line-height: 34px; text-align: center; color: #1B1B1B; background: #fff; text-decoration: none; font-size: 18px; }
 .mappa-bottone { display: block; width: 34px; height: 34px; line-height: 34px; text-align: center; background: #fff; color: #1B1B1B; font-size: 18px; text-decoration: none; }
-.mappa-piena { position: fixed; inset: 0; z-index: 2000; margin: 0 !important; background: var(--intonaco); padding: 0; }
+.mappa-viaggio.mappa-piena { position: fixed; inset: 0; z-index: 2000; margin: 0 !important; background: var(--intonaco); padding: 0; }
 .mappa-piena .mappa { height: 100%; border-radius: 0; border: 0; }
 .mappa-piena #mappa-nota { display: none; }
 .casa-righe { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,0.5fr); gap: 8px; }
@@ -848,3 +848,11 @@ h2 small:not(:empty) { margin-left: 0; padding-left: 6px; }
 .orari-lista button b { font-size: 18px; }
 .orari-lista button small { color: var(--muschio); font-size: 14px; }
 .orari-lista button.mio { border: 2px solid var(--ok); }
+.pin-luogo.piccolo span { width: 28px; height: 28px; font-size: 14px; border-width: 2px; }
+/* tasto Mappa / Satellite: l'icona di Leaflet è un'immagine che non c'è, uso un simbolo */
+.leaflet-control-layers .leaflet-control-layers-toggle { background-image: none !important; display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.leaflet-control-layers-toggle::before { content: '🛰️'; font-size: 20px; }
+.leaflet-control-layers-toggle span { display: none; }
+.leaflet-control-layers.leaflet-control-layers-expanded .leaflet-control-layers-toggle { display: none; }
+.mappa-viaggio.mappa-piena .leaflet-top { top: env(safe-area-inset-top, 0px); }
+.mappa-viaggio.mappa-piena .leaflet-bottom { bottom: env(safe-area-inset-bottom, 0px); }
