@@ -375,6 +375,61 @@ var Viaggi = (function () {
       (sez === 'hotel' ? Native.linkNaviga(destinazione(s, true), '🧭 Naviga', 'sc-mappa', 'Naviga a ' + (s.nome || 'hotel')) : '') +
       (sez === 'documenti' && s.docRif ? fotoPersonali(s.docRif) : '') + htmlAllegati(s.allegati, ctx, sez === 'documenti' ? 'Allega documento' : sez === 'voli' ? 'Allega carta d\'imbarco' : 'Allega conferma') + '</div>';
   }
+  // ---------- punti del viaggio: uguali per tutti, da elenco, inseriti in app e hotel ----------
+  function puntiDi(v) {
+    return (v.luoghi || []).map(function (x) { return { tipo: 'luogo', id: x.id, cat: catDi(x), nome: x.nome, sub: x.note || '', lat: x.lat, lon: x.lon, elenco: x.elenco }; })
+      .concat((v.hotel || []).map(function (x) { return { tipo: 'hotel', id: x.id, cat: CAT_HOTEL, nome: x.nome || 'Hotel', indirizzo: x.indirizzo ? (x.nome ? x.nome + ', ' : '') + x.indirizzo : '', sub: [x.indirizzo, x.lat != null ? '' : 'posizione non segnata'].filter(Boolean).join(' · '), tel: x.telefono ? numeroTel(x) : '', lat: x.lat, lon: x.lon }; }));
+  }
+  var filtroCat = {}, gruppiAperti = {}; // per viaggio, finché l'app resta aperta
+  function filtroDi(v) { var f = filtroCat[v.id]; return f && puntiDi(v).some(function (x) { return x.cat === f; }) ? f : ''; }
+  function gruppi(punti) {
+    var g = {}; punti.forEach(function (x) { (g[x.cat] = g[x.cat] || []).push(x); });
+    var ord = [CAT_HOTEL].concat(categorie());
+    return Object.keys(g).sort(function (a, b) { return ord.indexOf(a) - ord.indexOf(b); }).map(function (c) { return { cat: c, punti: g[c].sort(function (a, b) { return a.nome.localeCompare(b.nome, 'it', { numeric: true }); }) }; });
+  }
+  function tastiPunto(v, x) {
+    var esc = ui.esc;
+    return Native.linkNaviga(x.lat != null && x.lon != null ? { lat: x.lat, lon: x.lon } : (x.indirizzo ? { q: x.indirizzo } : null), '🧭 Naviga', 'sc-chiama', 'Naviga a ' + x.nome) +
+      (x.tel ? '<a class="sc-chiama" href="tel:' + esc(x.tel) + '" aria-label="Chiama ' + esc(x.nome) + '">☎️ Chiama</a>' : '') +
+      (x.lat != null && x.tipo === 'luogo' && !x.elenco && (v.elenchiMaps || []).length ? '<a class="sc-chiama" href="https://www.google.com/maps/search/?api=1&query=' + (+x.lat) + ',' + (+x.lon) + '" target="_blank" rel="noopener" data-verso-maps="' + esc(v.id + '|' + x.id) + '" aria-label="Salva ' + esc(x.nome) + ' in Google Maps">➕ In Maps</a>' : '');
+  }
+  function htmlPunti(v) {
+    var esc = ui.esc, tutti = puntiDi(v); if (!tutti.length) return '';
+    var f = filtroDi(v), gg = gruppi(tutti), ap = gruppiAperti[v.id] || {};
+    return '<h2>Punti <small>' + tutti.length + '</small></h2>' +
+      (gg.length > 1 ? '<div class="filtro-cat" role="group" aria-label="Filtra per categoria"><button type="button" data-filtro-cat="" aria-pressed="' + !f + '">Tutti ' + tutti.length + '</button>' + gg.map(function (g) { return '<button type="button" data-filtro-cat="' + esc(g.cat) + '" aria-pressed="' + (f === g.cat) + '">' + esc(emojiDi(g.cat) + ' ' + nomeCat(g.cat)) + ' ' + g.punti.length + '</button>'; }).join('') + '</div>' : '') +
+      gg.filter(function (g) { return !f || g.cat === f; }).map(function (g) {
+        var aperto = f || (ap[g.cat] !== undefined ? ap[g.cat] : tutti.length <= 12);
+        return '<details class="gruppo-cat" data-gruppo="' + esc(g.cat) + '"' + (aperto ? ' open' : '') + '><summary>' + esc(emojiDi(g.cat) + ' ' + nomeCat(g.cat)) + ' <small>' + g.punti.length + '</small></summary>' + g.punti.map(function (x) {
+          return '<div class="sotto-card altro-punto"><button type="button" class="sc-corpo altro-corpo" data-altro="' + esc(x.tipo + '|' + x.id) + '"><span class="sc-titolo">' + esc(x.nome) + '</span>' + (x.sub ? '<span class="sc-riga">' + esc(x.sub) + '</span>' : '') + '</button><div class="tasti-punto">' + tastiPunto(v, x) + '</div></div>';
+        }).join('') + '</details>';
+      }).join('') + ((v.luoghi || []).length > 1 ? '<div class="azioni"><button class="btn secondario piccolo" type="button" data-cambia-categorie="' + esc(v.id) + '">🏷️ Cambia categorie</button></div>' : '');
+  }
+  // tutte le categorie in una schermata sola
+  function apriCategorie(id) {
+    var esc = ui.esc, v = Store.get(id), l = (v.luoghi || []).slice().sort(function (a, b) { return a.nome.localeCompare(b.nome, 'it', { numeric: true }); });
+    modulo('Categorie dei punti', [], {}, {
+      extraHtml: '<button type="button" class="btn secondario piccolo" data-cat-auto>✨ Proponi dal nome</button><div class="lista-cat">' + l.map(function (x) {
+        return '<label class="campo">' + esc(x.nome) + '<select class="sel-pers" data-cat-punto="' + esc(x.id) + '">' + C.opzioni(categorie(), catDi(x)).replace('>Personalizzato<', '>➕ Nuova categoria…<') + '</select></label>';
+      }).join('') + '</div>',
+      dopo: function (f) {
+        // propone solo dove c'è ancora «Altro»: le scelte fatte a mano restano
+        f.querySelector('[data-cat-auto]').onclick = function () {
+          var n = 0; f.querySelectorAll('[data-cat-punto]').forEach(function (s) {
+            if (s.value !== CAT_ALTRO) return;
+            var x = l.filter(function (y) { return y.id === s.dataset.catPunto; })[0], c = catDalNome(x.nome, x.note); if (c !== CAT_ALTRO) { s.value = c; n++; }
+          });
+          ui.toast(n ? 'Proposte ' + n + ' categorie: controlla e salva' : 'Nessuna proposta dal nome');
+        };
+      },
+      leggiExtra: function (f) { var m = {}; f.querySelectorAll('[data-cat-punto]').forEach(function (s) { m[s.dataset.catPunto] = s.value; }); return { scelte: m }; },
+      salva: function (o) {
+        var vv = JSON.parse(JSON.stringify(Store.get(id)));
+        (vv.luoghi || []).forEach(function (x) { if (o.scelte[x.id] !== undefined) x.simbolo = catFinale(o.scelte[x.id]); });
+        Store.upsert(vv); ui.toast('Categorie salvate');
+      }
+    });
+  }
   function htmlDettaglio(id) {
     var esc = ui.esc, v = Store.get(id);
     if (!v || v.eliminato) return '<a class="indietro" href="#viaggi">‹ Viaggi</a><div class="vuoto">Viaggio non trovato.</div>';
@@ -383,16 +438,7 @@ var Viaggi = (function () {
       '<header class="testa-viaggio"><h1>' + esc(v.titolo) + '</h1><p>' + esc(intervallo(v.data, v.fine)) + ' · <span class="cv-quando ' + q.classe + '">' + q.testo + '</span>' + (v.chi ? ' · ' + esc(v.chi) : '') + '</p>' +
       '<div class="azioni"><button class="btn piccolo secondario" type="button" data-modifica-viaggio="' + esc(v.id) + '">Modifica</button></div></header>';
     h += '<section class="mappa-viaggio"><div id="mappa-viaggio" class="mappa"></div><p id="mappa-nota" class="testo-muto"></p></section>';
-    var altri = (v.luoghi || []).map(function (x) { return { tipo: 'luogo', id: x.id, emoji: emojiDi(x.simbolo), nome: x.nome, sub: x.note || '', lat: x.lat, lon: x.lon }; })
-      .concat((v.hotel || []).map(function (x) { return { tipo: 'hotel', id: x.id, emoji: '🏨', nome: x.nome || 'Hotel', indirizzo: x.indirizzo ? (x.nome ? x.nome + ', ' : '') + x.indirizzo : '', sub: [x.indirizzo, x.lat != null ? 'posizione segnata' : 'posizione non segnata'].filter(Boolean).join(' · '), tel: x.telefono ? numeroTel(x) : '', lat: x.lat, lon: x.lon }; }));
-    if (altri.length) {
-      h += '<h2>Altri punti <small>' + altri.length + '</small></h2>' + altri.map(function (x) {
-        return '<div class="sotto-card altro-punto"><span class="altro-simbolo" aria-hidden="true">' + x.emoji + '</span><button type="button" class="sc-corpo altro-corpo" data-altro="' + esc(x.tipo + '|' + x.id) + '"><span class="sc-titolo">' + esc(x.nome) + '</span>' +
-          (x.sub ? '<span class="sc-riga">' + esc(x.sub) + '</span>' : '') + '</button>' +
-          Native.linkNaviga(x.lat != null && x.lon != null ? { lat: x.lat, lon: x.lon } : (x.indirizzo ? { q: x.indirizzo } : null), '🧭 Naviga', 'sc-chiama', 'Naviga a ' + x.nome) +
-          (x.tel ? '<a class="sc-chiama" href="tel:' + esc(x.tel) + '" aria-label="Chiama ' + esc(x.nome) + '">☎️ Chiama</a>' : '') + '</div>';
-      }).join('');
-    }
+    h += '<div id="punti-viaggio">' + htmlPunti(v) + '</div>';
     h += '<div class="azioni"><button class="btn secondario piccolo" type="button" data-aggiungi-punti="' + esc(v.id) + '">+ Aggiungi punti</button><button class="btn secondario piccolo" type="button" data-importa-elenco="' + esc(v.id) + '">⇩ Importa elenco Maps</button></div>' + htmlElenchiMaps(v);
     Object.keys(SEZIONI).forEach(function (sez) {
       var lista = (v[sez] || []).slice().sort(function (a, b) { var x = a.data || a.checkin || a.scadenza || '', y = b.data || b.checkin || b.scadenza || ''; return x < y ? -1 : 1; });
@@ -422,6 +468,7 @@ var Viaggi = (function () {
       var op = tipo === 'persone' ? [''].concat(Store.settings().persone) : extra;
       return '<label class="campo">' + et + '<select class="sel-pers" name="' + nome + '">' + C.opzioni(op.filter(Boolean), val || '', op.indexOf('') >= 0 ? 'Tutti e due' : null) + '</select></label>';
     }
+    if (tipo === 'categoria') return '<label class="campo">' + et + '<select class="sel-pers" name="' + nome + '">' + C.opzioni((extra || []).concat(categorie()), val || CAT_ALTRO).replace('>Personalizzato<', '>➕ Nuova categoria…<') + '</select></label>';
     if (tipo === 'compagnia') return '<label class="campo">' + et + '<input type="text" name="' + nome + '" list="lista-compagnie" value="' + esc(val || '') + '" placeholder="Scegli o scrivi"></label>';
     if (tipo === 'prefisso') return '<label class="campo">' + et + '<select name="' + nome + '">' + PREFISSI.map(function (p) { return '<option value="' + p[0] + '"' + ((val || PREFISSO_PREDEF) === p[0] ? ' selected' : '') + '>' + p[0] + ' ' + p[1] + '</option>'; }).join('') + '</select></label>';
     if (tipo === 'colore') return '<fieldset class="campo colore-campo"><legend>' + et + '</legend><div class="colori">' + COLORI_ETICHETTA.map(function (c) { return '<label class="colore-pallino" style="--c:' + (c || '#8A9A90') + '"><input type="radio" name="' + nome + '" value="' + c + '"' + ((val || '') === c ? ' checked' : '') + '><span>' + (c ? '' : 'Auto') + '</span></label>'; }).join('') + '</div></fieldset>';
@@ -827,6 +874,21 @@ var Viaggi = (function () {
       return true;
     }
     if (d.modificaSotto) { var q = d.modificaSotto.split('|'); apriSotto(idCorrente(), q[0], q[1]); return true; }
+    if (d.filtroCat !== undefined) {
+      var vf = Store.get(idCorrente()); filtroCat[vf.id] = d.filtroCat;
+      if (mappaCorrente) mappaCorrente._toccata = false; // cambio filtro: reinquadro quello che resta
+      ridisegnaPunti(vf); disegnaMappa(vf.id); return true;
+    }
+    if (d.cambiaCategorie) { apriCategorie(d.cambiaCategorie); return true; }
+    if (d.versoMaps) { // il link apre Google Maps; qui ricordo che quel punto lo sta salvando nell'elenco
+      var qm = d.versoMaps.split('|');
+      setTimeout(function () {
+        var vm = JSON.parse(JSON.stringify(Store.get(qm[0]))), pm = (vm.luoghi || []).filter(function (x) { return x.id === qm[1]; })[0];
+        if (!pm) return; pm.versoMaps = true; Store.upsert(vm);
+        ui.toast('In Google Maps tocca Salva e scegli «' + vm.elenchiMaps.map(function (x) { return x.nome; }).join('» o «') + '»');
+      }, 300);
+      return true;
+    }
     if (d.aggiornaElenchi) { aggiornaElenchi(d.aggiornaElenchi, true); return true; }
     if (d.scollegaElenco) {
       var qe = d.scollegaElenco.split('|'), ve = JSON.parse(JSON.stringify(Store.get(qe[0])));
@@ -881,7 +943,7 @@ var Viaggi = (function () {
     (v.hotel || []).forEach(function (h) {
       var q = [h.indirizzo || '', h.nome || ''].filter(Boolean).join(', ');
       var nomeHotel = h.nome ? h.nome : '', segnato = h.lat != null && h.lon != null ? [h.lat, h.lon] : null;
-      if (q || segnato) out.push({ etichetta: 'Hotel ' + (h.nome || h.indirizzo), q: q, alt: h.indirizzo && nomeHotel ? nomeHotel : '', pos: segnato, col: COLORI_LUOGO.hotel, tipo: 'hotel' });
+      if (q || segnato) out.push({ etichetta: 'Hotel ' + (h.nome || h.indirizzo), q: q, alt: h.indirizzo && nomeHotel ? nomeHotel : '', pos: segnato, col: COLORI_LUOGO.hotel, tipo: 'hotel', id: h.id });
     });
     return out;
   }
@@ -899,11 +961,53 @@ var Viaggi = (function () {
       })
       .catch(function () { return null; }); // offline: non salvo nulla, riprova più tardi
   }
-  var SIMBOLI_LUOGO = ['🍽️ Ristorante', '🍕 Pizzeria o bar', '🏛️ Museo', '🏰 Castello o monumento', '⛪ Chiesa', '🏞️ Panorama o natura', '🏖️ Spiaggia', '🎤 Concerto o evento', '🛍️ Negozio', '🚆 Stazione', '🚗 Noleggio auto', '🅿️ Parcheggio', '🏥 Ospedale o farmacia', '💳 Banca o cambio', '📍 Altro'];
+  // ---------- categorie dei punti: «emoji Nome» nel campo simbolo ----------
+  var SIMBOLI_LUOGO = ['🍽️ Ristorante', '🍕 Pizzeria', '☕ Bar o caffè', '🍦 Gelateria o dolci', '🍷 Enoteca o pub', '🏛️ Museo', '🏰 Castello o monumento', '⛪ Chiesa o tempio', '🏞️ Panorama o natura', '🥾 Trekking', '🏖️ Spiaggia', '🎡 Divertimento', '♨️ Terme', '🎤 Concerto o evento', '🛍️ Negozio', '🛒 Supermercato', '🚆 Stazione', '✈️ Aeroporto', '⛴️ Porto', '🚗 Noleggio auto', '🅿️ Parcheggio', '⛽ Distributore', '🏥 Ospedale o farmacia', '💳 Banca o cambio', '📍 Altro'];
+  var CAT_HOTEL = '🏨 Hotel', CAT_AUTO = '✨ Automatica (dal nome)', CAT_ALTRO = '📍 Altro';
+  // nomi usati prima: valgono come la categoria nuova
+  var CAT_VECCHIE = { '🍕 Pizzeria o bar': '🍕 Pizzeria', '⛪ Chiesa': '⛪ Chiesa o tempio' };
+  function catDi(x) { var c = String(x && x.simbolo || '').trim(); return CAT_VECCHIE[c] || c || CAT_ALTRO; }
+  function nomeCat(c) { return String(c).replace(/^\S+\s+/, '') || c; }
+  // categorie pronte più quelle scritte a mano in qualunque viaggio (quindi anche dall'altro telefono)
+  function categorie() {
+    var l = SIMBOLI_LUOGO.slice(0, -1), visti = {};
+    SIMBOLI_LUOGO.concat([CAT_HOTEL]).forEach(function (c) { visti[nomeCat(c).toLowerCase()] = true; });
+    viaggi().forEach(function (v) { (v.luoghi || []).forEach(function (x) { var c = catDi(x), k = nomeCat(c).toLowerCase(); if (!visti[k]) { visti[k] = true; l.push(c); } }); });
+    return l.concat([CAT_ALTRO]);
+  }
+  // categoria scritta a mano: se esiste già uso quella, se manca il simbolo metto 📍
+  function catFinale(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim(); if (!t || t === '__pers__') return CAT_ALTRO;
+    if (t === CAT_AUTO) return t;
+    var conSimbolo = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(t), nome = conSimbolo ? nomeCat(t) : t;
+    var gia = categorie().concat([CAT_HOTEL]).filter(function (c) { return c === t || nomeCat(c).toLowerCase() === nome.toLowerCase(); })[0];
+    if (gia) return gia;
+    if (conSimbolo) return t;
+    return '📍 ' + nome.charAt(0).toUpperCase() + nome.slice(1);
+  }
+  // categoria dal nome del posto (Google non la manda): parole comuni in più lingue, altrimenti «Altro»
+  var INDIZI = [
+    [/\b(pizz\w*)\b/, '🍕 Pizzeria'], [/\b(gelat\w*|ice cream|helader\w*|pasticc\w*|patisserie|bakery|boulangerie|dolci|dessert|donut\w*|forno)\b/, '🍦 Gelateria o dolci'],
+    [/\b(enotec\w*|winery|wine|cantin\w*|pub|brewery|birr\w*|cocktail\w*|taproom|cervecer\w*)\b/, '🍷 Enoteca o pub'], [/\b(caffe\w*|cafe\w*|coffee|bar|tea ?house|tea room)\b/, '☕ Bar o caffè'],
+    [/\b(ristorant\w*|restaurant\w*|trattori\w*|osteri\w*|agriturism\w*|piadin\w*|braceri\w*|tavern\w*|taberna|bistro\w*|brasserie|grill|burger\w*|sushi|ramen|izakaya|noodle\w*|kebab|tapas|steak\w*|food|kitchen|cucina|diner)\b/, '🍽️ Ristorante'],
+    [/\b(muse\w*|galleri\w*|gallery|pinacotec\w*|exhibition)\b/, '🏛️ Museo'], [/\b(chies\w*|church|cattedral\w*|cathedral|duomo|basilic\w*|abbazi\w*|abbey|santuari\w*|shrine|temple|tempio|mosque|moschea|sinagoga|synagogue|monaster\w*|eglise|iglesia)\b/, '⛪ Chiesa o tempio'],
+    [/\b(castell\w*|castle|rocca|fortezza|fort|torre|tower|monument\w*|palazzo|palace|nuragh\w*|rovine|ruins|arco|ponte|bridge)\b/, '🏰 Castello o monumento'],
+    [/\b(spiaggi\w*|beach|playa|plage|lido|cala)\b/, '🏖️ Spiaggia'], [/\b(term\w{1}|spa|onsen|hammam|hot spring\w*)\b/, '♨️ Terme'], [/\b(sentiero|trail|trekking|hike|hiking|rifugio)\b/, '🥾 Trekking'],
+    [/\b(aeroport\w*|airport)\b/, '✈️ Aeroporto'], [/\b(stazion\w*|station|bahnhof|metro|subway)\b/, '🚆 Stazione'], [/\b(porto turistico|ferry|traghett\w*|harbou?r)\b/, '⛴️ Porto'], [/\b(parchegg\w*|parking)\b/, '🅿️ Parcheggio'],
+    [/\b(rent a car|car rental|autonolegg\w*|hertz|avis|europcar|sixt)\b/, '🚗 Noleggio auto'], [/\b(ospedal\w*|hospital|farmaci\w*|pharmacy|clinic\w*)\b/, '🏥 Ospedale o farmacia'],
+    [/\b(supermerc\w*|supermarket|conad|coop|lidl|esselunga|eurospin|carrefour)\b/, '🛒 Supermercato'], [/\b(luna park|zoo|aquarium|acquario|theme park|disneyland|waterpark|acquapark)\b/, '🎡 Divertimento'],
+    [/\b(parco|park|giardin\w*|garden\w*|belvedere|viewpoint|mirador|panoram\w*|lago|lake|cascat\w*|waterfall\w*|mont[ei]|mount|grott\w*|cave\w*|riserva|foresta|forest|capo|isola|island)\b/, '🏞️ Panorama o natura'],
+    [/\b(shop\w*|store|negozi\w*|market|mercat\w*|outlet|mall|boutique)\b/, '🛍️ Negozio']
+  ];
+  function catDalNome(nome, nota) {
+    var t = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }, n = [t(nome), t(nota)];
+    for (var j = 0; j < 2; j++) for (var i = 0; i < INDIZI.length; i++) if (n[j] && INDIZI[i][0].test(n[j])) return INDIZI[i][1];
+    return CAT_ALTRO;
+  }
   var EMOJI_FISSI = { voli: '✈️', hotel: '🏨' };
   var mappaCorrente = null;
-  function emojiDi(simbolo) { var e = (simbolo || '📍').split(' ')[0]; return /^[\x00-\x7f]+$/.test(e) ? '📍' : e; }
-  function simboloFinale(o) { var sc = o.simboloAltro ? o.simboloAltro.trim() : ''; var r = (o.simbolo && o.simbolo.indexOf('Altro') >= 0 && sc) ? sc : (o.simbolo || SIMBOLI_LUOGO[0]); delete o.simboloAltro; return r; }
+  var OPZ_SCHEDA = { minWidth: 215, maxWidth: 240, autoPanPaddingTopLeft: [52, 8], autoPanPaddingBottomRight: [8, 8] }; // lontana dai tasti a sinistra
+  function emojiDi(simbolo) { var e = String(simbolo || '📍').split(' ')[0]; return /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(e) ? e : '📍'; }
   function icona(emoji, colore, piccola) {
     if (piccola) return L.divIcon({ className: 'pin-luogo piccolo', html: '<span style="--c:' + colore + '">' + emoji + '</span>', iconSize: [28, 28], iconAnchor: [14, 14] });
     return L.divIcon({ className: 'pin-luogo', html: '<span style="--c:' + colore + '">' + emoji + '</span>', iconSize: [38, 38], iconAnchor: [19, 19] });
@@ -981,7 +1085,7 @@ var Viaggi = (function () {
     return { punti: punti, scartate: scartate };
   }
   function apriPunti(id) {
-    modulo('Aggiungi punti', [['nome', 'Nome del punto', 'text', 'Es. Ristorante da Mario'], ['testo', 'Coordinate (decimali, gradi o Plus Code), link o elenco, uno per riga', 'textarea'], ['simbolo', 'Simbolo', 'select', SIMBOLI_LUOGO], ['simboloAltro', 'Se scegli Altro, scrivi cosa è (es. 🍷 Enoteca)', 'text']], { nome: '', testo: '', simbolo: SIMBOLI_LUOGO[0], simboloAltro: '' }, {
+    modulo('Aggiungi punti', [['nome', 'Nome del punto', 'text', 'Es. Ristorante da Mario'], ['testo', 'Coordinate (decimali, gradi o Plus Code), link o elenco, uno per riga', 'textarea'], ['simbolo', 'Categoria', 'categoria']], { nome: '', testo: '', simbolo: CAT_ALTRO }, {
       valida: function (o) {
         var r = parsaPunti(o.testo);
         if (!r.punti.length) { ui.toast(ElencoMaps.trovaLink(o.testo) ? 'Se è il link di un elenco usa «⇩ Importa elenco Maps»; per un punto solo servono le coordinate' : r.scartate ? 'Non riconosco i punti: servono coordinate tipo 44.12, 11.23 o link Google Maps completi' : 'Scrivi almeno un punto'); return false; }
@@ -992,10 +1096,11 @@ var Viaggi = (function () {
         if (!vv.luoghi) vv.luoghi = [];
         // il nome scritto nel campo vale per i punti che non ne hanno uno (con più punti: nome 1, nome 2…)
         if (o.nome) r.punti.forEach(function (p, i) { if (!p.nome || r.punti.length === 1) p.nome = r.punti.length === 1 ? o.nome : (p.nome || o.nome + ' ' + (i + 1)); });
-        var simbolo = simboloFinale(o);
-        r.punti.forEach(function (p) { vv.luoghi.push({ id: C.nuovoId(), nome: p.nome || 'Punto', lat: p.lat, lon: p.lon, simbolo: simbolo, note: '' }); });
+        var simbolo = catFinale(o.simbolo);
+        var saltati = 0, messi = 0;
+        r.punti.forEach(function (p) { if (!p.nome) p.nome = 'Punto'; if (luogoPresente(vv, p)) { saltati++; return; } messi++; vv.luoghi.push({ id: C.nuovoId(), nome: p.nome, lat: p.lat, lon: p.lon, simbolo: simbolo, note: '' }); });
         Store.upsert(vv); disegnaMappa(id);
-        ui.toast('Aggiunti ' + r.punti.length + (r.scartate ? ' (' + r.scartate + ' non riconosciuti)' : ''));
+        ui.toast((messi ? 'Aggiunti ' + messi : 'Nessun punto nuovo') + (saltati ? ' (' + saltati + ' già nel viaggio)' : '') + (r.scartate ? ' (' + r.scartate + ' non riconosciuti)' : ''));
       }
     });
   }
@@ -1009,10 +1114,25 @@ var Viaggi = (function () {
       return stesso ? m < 150 : (m < 15 && p.nome === 'Punto');
     });
   }
-  function mettiPunti(v, punti, simbolo) {
+  function metri(a, b) { var dy = (a.lat - b.lat) * 111320, dx = (a.lon - b.lon) * 111320 * Math.cos(b.lat * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy); }
+  // punti del viaggio che si trovano anche nell'elenco: da app e da elenco diventano la stessa cosa.
+  // Quelli mandati a Maps col tasto ➕ si riconoscono dalla posizione, perché Google può dargli un altro nome
+  function riconosciPunti(v, punti, codice) {
+    var n = 0, presi = {};
+    (v.luoghi || []).forEach(function (x) {
+      if (x.lat == null) return;
+      var p = punti.filter(function (y) { return !presi[y.k] && String(x.nome).trim().toLowerCase() === y.nome.toLowerCase() && metri(x, y) < 150; })[0];
+      if (!p && x.versoMaps && !x.elenco) p = punti.filter(function (y) { return !presi[y.k] && metri(x, y) < 60; }).sort(function (a, b) { return metri(x, a) - metri(x, b); })[0];
+      if (!p) return;
+      presi[p.k] = true;
+      if (x.elenco !== codice) { x.elenco = codice; delete x.versoMaps; n++; }
+    });
+    return { cambiati: n, presi: presi };
+  }
+  function mettiPunti(v, punti, simbolo, codice) {
     if (!v.luoghi) v.luoghi = [];
     var n = 0;
-    punti.forEach(function (p) { if (!luogoPresente(v, p)) { n++; v.luoghi.push({ id: C.nuovoId(), nome: p.nome, lat: p.lat, lon: p.lon, simbolo: simbolo, note: [p.nota, p.indirizzo].filter(Boolean).join(' · ') }); } });
+    punti.forEach(function (p) { if (!luogoPresente(v, p)) { n++; v.luoghi.push({ id: C.nuovoId(), nome: p.nome, lat: p.lat, lon: p.lon, elenco: codice, simbolo: simbolo === CAT_AUTO ? catDalNome(p.nome, p.nota) : simbolo, note: [p.nota, p.indirizzo].filter(Boolean).join(' · ') }); } });
     return n;
   }
   // ultimo controllo di ogni elenco (solo su questo telefono)
@@ -1026,7 +1146,10 @@ var Viaggi = (function () {
       var st = s[v.id + '|' + x.codice], q = st ? new Date(st.t) : null;
       var quando = !st ? 'non ancora controllato' : (st.e ? 'non riuscito: ' + st.e : 'controllato ' + (q.toDateString() === new Date().toDateString() ? 'alle ' : 'il ' + q.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + ' alle ') + q.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
       return '<div class="elenco-maps"><span><b>🔗 ' + esc(x.nome) + '</b><small>' + esc(quando) + '</small></span><button type="button" class="togli" data-scollega-elenco="' + esc(v.id + '|' + x.codice) + '" aria-label="Scollega ' + esc(x.nome) + '">✕</button></div>';
-    }).join('') + '<button type="button" class="btn secondario piccolo" data-aggiorna-elenchi="' + esc(v.id) + '">↻ Aggiorna' + (l.length > 1 ? ' elenchi' : ' elenco') + '</button></div>';
+    }).join('') + (function () {
+      var soli = (v.luoghi || []).filter(function (x) { return !x.elenco; }).length;
+      return soli ? '<p class="testo-muto">' + (soli === 1 ? '1 punto è solo in A&amp;C' : soli + ' punti sono solo in A&amp;C') + ': tocca «➕ In Maps» sul punto e in Google Maps salvalo nell\'elenco.</p>' : '';
+    })() + '<button type="button" class="btn secondario piccolo" data-aggiorna-elenchi="' + esc(v.id) + '">↻ Aggiorna' + (l.length > 1 ? ' elenchi' : ' elenco') + '</button></div>';
   }
   // rilegge gli elenchi collegati e aggiunge solo i posti mai visti; non toglie mai niente
   function aggiornaElenchi(id, aMano) {
@@ -1053,11 +1176,12 @@ var Viaggi = (function () {
         var el = (vv.elenchiMaps || []).filter(function (y) { return y.codice === x.codice; })[0]; if (!el) return;
         statoElenco(id, x.codice, '');
         var visti = {}; (el.visti || []).forEach(function (k) { visti[k] = true; });
+        var ric = riconosciPunti(vv, x.r.punti, x.codice); if (ric.cambiati) cambiato = true;
         var nuovi = x.r.punti.filter(function (p) { return !visti[p.k]; });
         if (x.r.nome && x.r.nome !== el.nome) { el.nome = x.r.nome; cambiato = true; }
         if (!nuovi.length) return;
         var prova = JSON.parse(JSON.stringify(vv)), elp = prova.elenchiMaps.filter(function (y) { return y.codice === x.codice; })[0];
-        var n = mettiPunti(prova, nuovi, el.simbolo || '📍 Altro');
+        var n = mettiPunti(prova, nuovi.filter(function (p) { return !ric.presi[p.k]; }), catDi(el), x.codice);
         elp.visti = (elp.visti || []).concat(nuovi.map(function (p) { return p.k; }));
         if (JSON.stringify(prova).length > MAX_VIAGGIO) { pieno = true; return; }
         vv = prova; cambiato = true; tot += n; if (n) nomi.push(el.nome);
@@ -1093,14 +1217,15 @@ var Viaggi = (function () {
     var selezionati = function (f) { return Array.prototype.map.call(f.querySelectorAll('[name=punto]:checked'), function (c) { return r.punti[+c.value]; }); };
     var conPunti = function (punti, simbolo, segui) {
       var vv = JSON.parse(JSON.stringify(Store.get(id)));
-      mettiPunti(vv, punti, simbolo);
+      riconosciPunti(vv, r.punti, r.codice);
+      mettiPunti(vv, punti, simbolo, r.codice);
       // tutti i punti letti contano come visti: quelli non scelti non tornano con l'aggiornamento automatico
       vv.elenchiMaps = (vv.elenchiMaps || []).filter(function (x) { return x.codice !== r.codice; });
       if (segui) vv.elenchiMaps.push({ codice: r.codice, nome: r.nome || 'Elenco Maps', simbolo: simbolo, visti: r.punti.map(function (p) { return p.k; }) });
       return vv;
     };
     var seguito = ((v.elenchiMaps || []).filter(function (x) { return x.codice === r.codice; })[0]);
-    modulo(r.nome || 'Elenco Maps', [['simbolo', 'Simbolo per tutti', 'select', SIMBOLI_LUOGO], ['simboloAltro', 'Se scegli Altro, scrivi cosa è (es. 🍷 Enoteca)', 'text']], { simbolo: seguito && SIMBOLI_LUOGO.indexOf(seguito.simbolo) >= 0 ? seguito.simbolo : '📍 Altro', simboloAltro: '' }, {
+    modulo(r.nome || 'Elenco Maps', [['simbolo', 'Categoria', 'categoria', [CAT_AUTO]]], { simbolo: seguito ? catDi(seguito) : CAT_AUTO }, {
       extraHtml: '<label class="segui-elenco"><input type="checkbox" name="segui" checked><span><b>Aggiorna da solo</b><small>Quando apri il viaggio aggiunge i posti nuovi dell\'elenco.</small></span></label><fieldset class="punti-elenco"><legend>' + r.punti.length + (r.punti.length === 1 ? ' punto' : ' punti') + (nuovi < r.punti.length ? ', ' + (r.punti.length - nuovi) + ' già nel viaggio' : '') + '</legend>' +
         (nuovi ? '<button type="button" class="btn secondario piccolo" data-tutti>Togli tutti</button>' : '') +
         r.punti.map(function (p, i) {
@@ -1117,12 +1242,12 @@ var Viaggi = (function () {
       },
       valida: function (o, f) {
         var s = selezionati(f);
-        if (JSON.stringify(conPunti(s, '📍 Altro', true)).length > MAX_VIAGGIO) { ui.toast('Troppi punti per un solo viaggio: togline qualcuno (di solito ci stanno circa 150)'); return false; }
+        if (JSON.stringify(conPunti(s, CAT_AUTO, true)).length > MAX_VIAGGIO) { ui.toast('Troppi punti per un solo viaggio: togline qualcuno (di solito ci stanno circa 150)'); return false; }
         return true;
       },
       leggiExtra: function (f) { return { punti: selezionati(f), segui: f.elements.segui.checked }; },
       salva: function (o) {
-        var prima = (Store.get(id).luoghi || []).length, vv = conPunti(o.punti, simboloFinale(o), o.segui);
+        var prima = (Store.get(id).luoghi || []).length, vv = conPunti(o.punti, catFinale(o.simbolo), o.segui);
         statoElenco(id, r.codice, '');
         Store.upsert(vv); disegnaMappa(id);
         var n = vv.luoghi.length - prima; ui.toast(!n ? (o.segui ? 'Elenco collegato al viaggio' : 'Salvato') : n === 1 ? 'Importato 1 punto' : 'Importati ' + n + ' punti');
@@ -1131,11 +1256,15 @@ var Viaggi = (function () {
   }
   function apriLuogo(id, pos, luogo) {
     var v = JSON.parse(JSON.stringify(Store.get(id)));
-    var dati = luogo || { nome: '', simbolo: SIMBOLI_LUOGO[0] };
-    modulo(luogo ? 'Modifica luogo' : 'Nuovo luogo', [['nome', 'Nome', 'text', true], ['simbolo', 'Simbolo', 'select', SIMBOLI_LUOGO], ['simboloAltro', 'Se scegli Altro, scrivi cosa è (es. 🍷 Enoteca)', 'text'], ['note', 'Note', 'textarea']], Object.assign({ simboloAltro: '' }, dati), {
-      valida: function (o, f) { if (!o.nome) { f.elements.nome.focus(); return false; } return true; },
+    var dati = luogo || { nome: '', simbolo: CAT_ALTRO };
+    modulo(luogo ? 'Modifica luogo' : 'Nuovo luogo', [['nome', 'Nome', 'text', true], ['simbolo', 'Categoria', 'categoria'], ['note', 'Note', 'textarea']], Object.assign({}, dati, { simbolo: catDi(dati) }), {
+      valida: function (o, f) {
+        if (!o.nome) { f.elements.nome.focus(); return false; }
+        if (!luogo && luogoPresente(v, { nome: o.nome, lat: pos.lat, lon: pos.lng })) { ui.toast('C\'è già nel viaggio: ' + o.nome); return false; }
+        return true;
+      },
       salva: function (o) {
-        o.simbolo = simboloFinale(o);
+        o.simbolo = catFinale(o.simbolo);
         if (!v.luoghi) v.luoghi = [];
         if (luogo) { var t = v.luoghi.filter(function (x) { return x.id === luogo.id; })[0]; Object.keys(o).forEach(function (k) { t[k] = o[k]; }); }
         else { o.id = C.nuovoId(); o.lat = pos.lat; o.lon = pos.lng; v.luoghi.push(o); }
@@ -1148,6 +1277,9 @@ var Viaggi = (function () {
   var sceltaHotel = null; // hotel in attesa di un tocco sulla mappa
   var mioPunto = null;
   // comandi della mappa: la mia posizione e schermo intero
+  function ridisegnaPunti(v) {
+    var box = document.getElementById('punti-viaggio'); if (box) box.innerHTML = htmlPunti(v);
+  }
   function aggiungiComandi(m, contenitore) {
     var Comandi = L.Control.extend({ options: { position: 'topleft' }, onAdd: function () {
       var barra = L.DomUtil.create('div', 'leaflet-bar leaflet-control mappa-comandi');
@@ -1179,8 +1311,10 @@ var Viaggi = (function () {
   function disegnaMappa(id) {
     var el = document.getElementById('mappa-viaggio'), nota = document.getElementById('mappa-nota');
     if (!el || !nota || !window.L) return;
-    var v = Store.get(id), luoghi = v ? luoghiViaggio(v) : [], casaMia = (Store.settings().anagrafica || {}).casa || {};
-    var firma = JSON.stringify([id, luoghi, v && v.luoghi || [], casaMia.lat, casaMia.lon, sceltaHotel]);
+    var v = Store.get(id), luoghi = v ? luoghiViaggio(v) : [], filtro = v ? filtroDi(v) : '', casaMia = (Store.settings().anagrafica || {}).casa || {};
+    if (filtro) luoghi = filtro === CAT_HOTEL ? luoghi.filter(function (l) { return l.tipo === 'hotel'; }) : [];
+    var mostrati = (v && v.luoghi || []).filter(function (x) { return !filtro || catDi(x) === filtro; });
+    var firma = JSON.stringify([id, filtro, (v && v.elenchiMaps || []).length, luoghi, v && v.luoghi || [], casaMia.lat, casaMia.lon, sceltaHotel]);
     var prima = mappaCorrente, sezione = el.parentElement, ripresa = null;
     // la pagina si ridisegna a ogni sincronizzazione: se i luoghi sono gli stessi rimetto la mappa che c'era, con zoom e posizione
     if (prima && prima._firma === firma && !prima._interrotta) {
@@ -1226,16 +1360,21 @@ var Viaggi = (function () {
       var casaPos = [casaMia.lat, casaMia.lon];
       L.marker(casaPos, { icon: icona('🏠', '#1E7F8C'), zIndexOffset: 500 }).bindTooltip('Casa').bindPopup('<b>Casa</b><br>' + Native.linkNaviga({ lat: casaPos[0], lon: casaPos[1] }, '🧭 Naviga', 'naviga-popup')).addTo(m);
     }
-    var fitti = (v && v.luoghi || []).length > 12; // tanti punti: segnaposto più piccoli, si coprono meno
-    (v && v.luoghi || []).forEach(function (x) {
+    function scheda(x) {
+      return '<b>' + esc(x.nome) + '</b><br><span class="popup-cat">' + esc(emojiDi(x.cat) + ' ' + nomeCat(x.cat)) + '</span>' + (x.sub ? '<br>' + esc(x.sub) : '') + '<div class="popup-tasti">' + tastiPunto(v, x) + '<button type="button" class="sc-chiama" data-altro="' + esc(x.tipo + '|' + x.id) + '">✎ Modifica</button></div>';
+    }
+    var schede = {}; if (v) puntiDi(v).forEach(function (x) { schede[x.tipo + '|' + x.id] = x; });
+    var fitti = mostrati.length > 12; // tanti punti: segnaposto più piccoli, si coprono meno
+    mostrati.forEach(function (x) {
+      if (x.lat == null || x.lon == null) return;
       var pos = [x.lat, x.lon];
-      L.marker(pos, { icon: icona(emojiDi(x.simbolo), '#59665D', fitti) }).bindTooltip(x.nome).on('click', function () { apriLuogo(id, null, x); }).addTo(m);
+      L.marker(pos, { icon: icona(emojiDi(x.simbolo), '#59665D', fitti) }).bindPopup(scheda(schede['luogo|' + x.id]), OPZ_SCHEDA).addTo(m);
       meta.push(pos);
     });
     inquadra();
     function piazza(pos, l) {
       if (!el.isConnected || mappaCorrente !== m) { m._interrotta = true; return; }
-      L.marker(pos, { icon: icona(EMOJI_FISSI[l.tipo] || '📍', l.col) }).bindTooltip(l.etichetta).bindPopup('<b>' + esc(l.etichetta) + '</b><br>' + Native.linkNaviga({ lat: pos[0], lon: pos[1] }, '🧭 Naviga', 'naviga-popup')).addTo(m);
+      L.marker(pos, { icon: icona(EMOJI_FISSI[l.tipo] || '📍', l.col) }).bindPopup(l.id && schede['hotel|' + l.id] ? scheda(Object.assign({}, schede['hotel|' + l.id], { lat: pos[0], lon: pos[1] })) : '<b>' + esc(l.etichetta) + '</b><br>' + Native.linkNaviga({ lat: pos[0], lon: pos[1] }, '🧭 Naviga', 'naviga-popup'), OPZ_SCHEDA).addTo(m);
       (l.tipo === 'voli' ? scali : meta).push(pos);
       inquadra();
     }
@@ -1267,6 +1406,11 @@ var Viaggi = (function () {
   return {
     init: function (u) {
       ui = u;
+      // gruppi aperti o chiusi: restano così anche quando la pagina si ridisegna
+      document.addEventListener('toggle', function (e) {
+        var g = e.target && e.target.dataset && e.target.dataset.gruppo, id = idCorrente(); if (!g || !id || filtroCat[id] || !e.target.isConnected) return;
+        (gruppiAperti[id] = gruppiAperti[id] || {})[g] = e.target.open;
+      }, true);
       // ⤴ accanto a ogni allegato: condivide il file vero (scaricato se serve)
       document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('[data-condividi-allegato],[data-condividi-lista]');
