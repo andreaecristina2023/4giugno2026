@@ -13,7 +13,7 @@ Sito e app Android per la casa di Fratta Terme: bidoni della raccolta Alea, paga
 | Calendario | Mese con pallini colorati (bidoni, appuntamenti, pagamenti); scheda **Turni VVF** con il turnario 12/24 – 12/48 |
 | Conti | Da pagare, scaduti, pagati, spese ricorrenti con stima annua |
 | Rifiuti | Zona Alea, giorni di ritiro, recuperi per festività, variazioni |
-| Viaggi | Ogni viaggio con inizio/fine, voli, hotel e documenti (eVisa, passaporto…) con i file allegati; avvisa se un documento scade prima del rientro. Su ogni volo il tasto **⏰ Sveglia**. In fondo **Monitora prezzi**: il prezzo dei voli da Google Flights controllato ogni mattina |
+| Viaggi | Ogni viaggio con inizio/fine, voli, hotel e documenti (eVisa, passaporto…) con i file allegati; avvisa se un documento scade prima del rientro e non accetta due volte lo stesso documento. Sulla mappa i punti si aggiungono a mano, da coordinate o da un **elenco salvato di Google Maps**. Su ogni volo il tasto **⏰ Sveglia**. In fondo **Monitora prezzi**: il prezzo dei voli da Google Flights controllato ogni mattina |
 | Concerti | Data, ora, cantante, luogo, prezzo e biglietti digitali (PDF o foto) da aprire anche senza rete |
 | Album | Foto di casa (carosello di foto a caso che scorre da solo + griglia per mese di scatto letto dai metadati EXIF, presentazione a schermo intero), salvate nel Google Drive (cartella "A&C Album") |
 | Modi (🔔 in alto, solo app) | Modi audio Normale, Moto, Lavoro, Notte, Silenzioso, Solo musica e personalizzati; rotazione schermo; sveglie; per Andrea modo automatico nei turni, VPN FortiClient e DNS privato |
@@ -106,6 +106,12 @@ Permessi che Android chiede la prima volta (l'app apre da sola la pagina giusta)
   (il permesso resta anche dopo gli aggiornamenti dell'app, si perde solo disinstallandola).
 
 **Widget "A&C Comandi"** (tieni premuto sulla home → Widget → A&C): sopra una barra compatta con il modo attivo e ▾ — un tocco apre sopra la home l'**elenco a comparsa** dei modi (icona e nome); sotto otto tasti su quattro colonne e due righe: **Rotazione**, **⏰ Sveglie** (mostra la prossima sveglia, di A&C o dell'Orologio, con sotto il titolo o l'app che la fa suonare — Android non fa leggere i titoli scritti nell'Orologio, si vedono solo quelli delle sveglie create da A&C —, ed è colorato se suona domani o più tardi oggi; il tocco apre una finestrella per cambiarne l'ora solo per quella volta, non farla suonare o aggiungerne una. Quelle dell'Orologio non si possono modificare da fuori: la nuova ora la fa suonare A&C, che chiede all'Orologio di spegnere la vecchia e avvisa se è rimasta accesa), **VPN** (solo sul telefono di Andrea, altrove lo spazio resta vuoto), **DNS** (colorato quando è disattivato o in pausa per la VPN; sull'altro telefono serve lo stesso permesso dato con adb) / **💡 Luce**, **🎨 Colori** (luci), **📺 TV** (telecomando compatto a comparsa: accendi/spegni, muto, sorgente, Home, volume, canali, frecce e OK, Indietro, Esci) e **🔥 Caldaia** (finestrella 1 h / 2 h / Spegni e termostato Auto, −, +; colorato con l'ora di fine quando la caldaia è accesa). Se il widget c'era già, allargalo a 4×3.
+
+## Importa un elenco di Google Maps
+
+Google Maps → Salvati → apri l'elenco → **Condividi** → Copia link (l'elenco deve essere condiviso, non privato). In A&C: viaggio → **⇩ Importa elenco Maps**, incolla il link, scegli i punti e il simbolo. Arrivano nome, nota, indirizzo e posizione; i punti già nel viaggio vengono saltati, quindi lo stesso elenco si può reimportare per prendere solo i nuovi.
+
+Nell'app la lettura parte dal telefono; dal sito (o se dal telefono non riesce) passa dallo script, azioni `maps_link` e `maps_elenco`: serve **Altro → ⟳ Aggiorna lo script**. Non usa chiavi né SerpApi, quindi non tocca le ricerche dei voli. Google non offre un servizio ufficiale per gli elenchi: se cambia il formato va aggiornato `js/elencomaps.js`.
 
 ## Monitora prezzi dei voli
 

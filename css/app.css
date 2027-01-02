@@ -823,3 +823,12 @@ h2 small:not(:empty) { margin-left: 0; padding-left: 6px; }
 .stato-foto { margin: 6px 0 0; font-weight: 700; color: var(--muschio); }
 .stato-foto:empty { display: none; }
 .stato-foto.errore { color: var(--sangiovese); }
+/* importa elenco di Google Maps: scelta dei punti */
+.punti-elenco { border: 0; padding: 0; margin: 0; min-width: 0; }
+.punti-elenco legend { font-weight: 700; font-size: 15px; padding: 0; margin-bottom: 6px; }
+.punti-elenco label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--confine); font-weight: 400; cursor: pointer; }
+.punti-elenco label > span { min-width: 0; overflow-wrap: anywhere; }
+.punti-elenco input { width: 22px; height: 22px; flex: none; margin: 0; }
+.punti-elenco small { color: var(--muschio); font-size: 14px; }
+.punti-elenco span > small:last-child { display: block; }
+.punti-elenco input:disabled + span { opacity: .6; }

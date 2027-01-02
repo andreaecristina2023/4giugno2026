@@ -82,6 +82,8 @@ function doPost(e) {
     else if (req.azione === 'allegato_elimina') out = eliminaAllegato(req.id);
     else if (req.azione === 'allegato_rinomina') out = rinominaAllegato(req.id, req.nome);
     else if (req.azione === 'ocr') out = leggiTesto(req);
+    else if (req.azione === 'maps_link') out = mapsLink(req.url);
+    else if (req.azione === 'maps_elenco') out = mapsElenco(req.id);
     else if (req.azione === 'voli_prezzi') out = voliPrezzi();
     else if (req.azione === 'voli_controlla') out = voliControlla(req);
     else if (req.azione === 'voli_imposta') out = voliImposta(req);
@@ -438,6 +440,33 @@ function installaPromemoria() {
   Logger.log('Promemoria installati alle ' + ora + ' e alle 7 (Google li esegue entro un quarto d\'ora circa).');
 }
 
+
+// ---------------- Elenchi salvati di Google Maps (Viaggi → Importa elenco Maps) ----------------
+// Senza chiavi e senza SerpApi: le ricerche dei prezzi dei voli restano tutte per i voli.
+// Lo script legge soltanto (il sito non può farlo da solo); i punti li interpreta js/elencomaps.js.
+var HOST_MAPS = /^https:\/\/(?:maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(?:www\.|maps\.|consent\.)?google\.(?:com?\.)?[a-z]{2,3}\/)/i;
+// link corto → indirizzo vero dell'elenco
+function mapsLink(url) {
+  url = String(url || '').replace(/^http:/i, 'https:');
+  for (var i = 0; i < 4; i++) {
+    if (!HOST_MAPS.test(url)) throw new Error('Non è un link di Google Maps');
+    if (/!11m\d+!2s|placelists\/list\/|%2111m/i.test(url)) break;
+    var r = UrlFetchApp.fetch(url, { followRedirects: false, muteHttpExceptions: true }), h = r.getHeaders(), dove = h.Location || h.location || '';
+    if (Array.isArray(dove)) dove = dove[0];
+    if (!dove) { var m = r.getContentText().match(/https:\/\/www\.google\.com\/maps[^"'\\<> ]+/); dove = m ? m[0].replace(/&amp;/g, '&') : ''; }
+    if (!dove || dove === url || !HOST_MAPS.test(dove)) break;
+    url = dove;
+  }
+  return { ok: true, url: url };
+}
+function mapsElenco(id) {
+  if (!/^[A-Za-z0-9_-]{10,80}$/.test(String(id || ''))) throw new Error('Codice dell\'elenco non valido');
+  var r = UrlFetchApp.fetch('https://www.google.com/maps/preview/entitylist/getlist?authuser=0&hl=it&gl=it&pb=' + encodeURIComponent('!1m1!1s' + id + '!2e2!3e2!4i500!16b1'), { muteHttpExceptions: true });
+  var c = r.getResponseCode();
+  if (c === 429) throw new Error('Google Maps ora blocca le richieste dallo script: prova dall\'app sul telefono');
+  if (c !== 200) throw new Error('Elenco non leggibile (' + c + '): controlla che sia condiviso');
+  return { ok: true, testo: r.getContentText('UTF-8') };
+}
 
 // ---------------- Prezzi dei voli (Google Flights tramite SerpApi) ----------------
 // La chiave SerpApi (serpapi.com, piano gratuito: 250 ricerche al mese) si salva dall'app

@@ -83,6 +83,14 @@ var Viaggi = (function () {
     if (opz && opz.riduci) return Promise.all(files.map(riduciFoto)).then(function (l) { return allega(item, ctx, l, salva, Object.assign({}, opz, { riduci: false })); });
     var troppo = files.filter(function (f) { return f.size > MAX_MB * 1048576; });
     if (troppo.length) { avvisa('File troppo grande (massimo ' + MAX_MB + ' MB): ' + troppo[0].name, true); files = files.filter(function (f) { return troppo.indexOf(f) < 0; }); if (!files.length) return Promise.resolve(); }
+    if (String(ctx).split('|')[1]) {
+      var presenti = trovaLista(item, ctx, false) || [], visti = {};
+      var chiaveFile = function (nome, peso) { return String(nome || '').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) + '|' + peso; };
+      presenti.forEach(function (a) { visti[chiaveFile(a.nome, a.dimensione)] = true; });
+      var nuovi = files.filter(function (f) { var k = chiaveFile(f.name, f.size); if (visti[k]) return false; visti[k] = true; return true; });
+      if (nuovi.length < files.length) avvisa(nuovi.length ? 'Salto i file già allegati' : 'File già allegato: non lo ricarico');
+      files = nuovi; if (!files.length) return Promise.resolve();
+    }
     avvisa('Carico ' + (files.length === 1 ? 'l\'allegato' : files.length + ' allegati') + '…');
     return files.reduce(function (p, f) {
       return p.then(function () {
@@ -292,12 +300,35 @@ var Viaggi = (function () {
       return { persona: p, docs: gruppi[p].slice().sort(function (a, b) { return String(a.tipo || '').localeCompare(String(b.tipo || '')); }) };
     });
   }
-  // opzioni per un menu a tendina di documenti, con un gruppo per persona
-  function opzioniDocumenti(selezionato, etichettaVuota) {
+  // stesso documento già nel viaggio? Conta il documento di «I miei dati», oppure tipo + persona + numero.
+  // Senza numero: passaporto e carta d'identità sono uno a testa, gli altri sono doppi solo se identici.
+  function docEffettivo(d) {
+    var p = d.docRif ? docPersonale(d.docRif) : null;
+    return p ? { docRif: d.docRif, tipo: p.tipo, persona: p.persona, numero: p.numero, scadenza: p.scadenza, note: d.note } : d;
+  }
+  function documentoDoppio(v, nuovo, escludi) {
+    var norm = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }, testo = function (s) { return String(s || '').trim().toLowerCase(); };
+    var n = docEffettivo(nuovo);
+    return (v.documenti || []).filter(function (x) {
+      if (x.id === escludi) return false;
+      if (n.docRif && x.docRif) return n.docRif === x.docRif;
+      var d = docEffettivo(x);
+      if (testo(d.tipo) !== testo(n.tipo)) return false;
+      var nd = norm(d.numero), nn = norm(n.numero);
+      if (nd && nn) return nd === nn && (!d.persona || !n.persona || d.persona === n.persona);
+      if ((d.persona || '') !== (n.persona || '')) return false;
+      if (/^(passaporto|carta d.identit)/i.test(n.tipo || '')) return true;
+      return !nd && !nn && (d.scadenza || '') === (n.scadenza || '') && testo(d.note) === testo(n.note);
+    })[0] || null;
+  }
+  function avvisaDoppio(d) { var e = docEffettivo(d); ui.toast('C\'è già nel viaggio: ' + (e.tipo || 'Documento') + (e.persona ? ' di ' + e.persona : '') + (e.numero ? ' n. ' + e.numero : '')); }
+  // opzioni per un menu a tendina di documenti, con un gruppo per persona; «gia»(d) = già presente, non si può scegliere
+  function opzioniDocumenti(selezionato, etichettaVuota, gia) {
     var esc = ui.esc, lista = (Store.settings().anagrafica || {}).documenti, opz = etichettaVuota ? '<option value="">' + esc(etichettaVuota) + '</option>' : '';
     docsPerPersona(Array.isArray(lista) ? lista : []).forEach(function (g) {
       opz += '<optgroup label="' + esc(g.persona) + '">' + g.docs.map(function (d) {
-        return '<option value="' + esc(d.id) + '"' + (d.id === selezionato ? ' selected' : '') + '>' + esc((d.tipo || 'Documento') + (d.numero ? ' · ' + d.numero : '')) + '</option>';
+        var c = gia && gia(d);
+        return '<option value="' + esc(d.id) + '"' + (d.id === selezionato ? ' selected' : '') + (c ? ' disabled' : '') + '>' + (c ? '✓ ' : '') + esc((d.tipo || 'Documento') + (d.numero ? ' · ' + d.numero : '')) + (c ? ' (già nel viaggio)' : '') + '</option>';
       }).join('') + '</optgroup>';
     });
     return opz;
@@ -305,7 +336,10 @@ var Viaggi = (function () {
   // elenco a tendina dei documenti dei miei dati, con + per aggiungerne uno al viaggio
   function scegliDocumenti(idViaggio) {
     var l = ((Store.settings().anagrafica || {}).documenti); if (!Array.isArray(l) || !l.length) return '';
-    return '<div class="doc-da-personali"><select data-doc-pers aria-label="Documento da I miei dati">' + opzioniDocumenti(null, null) +
+    var v = Store.get(idViaggio) || {}, gia = function (d) { return !!documentoDoppio(v, { docRif: d.id }); };
+    var libero = docsPerPersona(l).reduce(function (t, g) { return t.concat(g.docs); }, []).filter(function (d) { return !gia(d); })[0];
+    if (!libero) return '<p class="testo-muto">I documenti di «I miei dati» sono già tutti nel viaggio.</p>';
+    return '<div class="doc-da-personali"><select data-doc-pers aria-label="Documento da I miei dati">' + opzioniDocumenti(libero.id, null, gia) +
       '</select><button type="button" class="btn piccolo" data-doc-pers-add="' + ui.esc(idViaggio) + '" aria-label="Aggiungi il documento selezionato">+</button></div>';
   }
   function rigaSotto(v, sez, s) {
@@ -359,7 +393,7 @@ var Viaggi = (function () {
           (x.tel ? '<a class="sc-chiama" href="tel:' + esc(x.tel) + '" aria-label="Chiama ' + esc(x.nome) + '">☎️ Chiama</a>' : '') + '</div>';
       }).join('');
     }
-    h += '<div class="azioni"><button class="btn secondario piccolo" type="button" data-aggiungi-punti="' + esc(v.id) + '">+ Aggiungi punti</button></div>';
+    h += '<div class="azioni"><button class="btn secondario piccolo" type="button" data-aggiungi-punti="' + esc(v.id) + '">+ Aggiungi punti</button><button class="btn secondario piccolo" type="button" data-importa-elenco="' + esc(v.id) + '">⇩ Importa elenco Maps</button></div>';
     Object.keys(SEZIONI).forEach(function (sez) {
       var lista = (v[sez] || []).slice().sort(function (a, b) { var x = a.data || a.checkin || a.scadenza || '', y = b.data || b.checkin || b.scadenza || ''; return x < y ? -1 : 1; });
       h += '<h2>' + SEZIONI[sez].titolo + ' <small>' + lista.length + '</small></h2>' + lista.map(function (s) { return rigaSotto(v, sez, s); }).join('') +
@@ -517,7 +551,12 @@ var Viaggi = (function () {
       leggiExtra: function () { return { tappe: tappeAttive.filter(function (t) { return t.da || t.a || t.numero; }) }; }
     } : sez === 'hotel' ? opzHotel : {};
     modulo((s ? 'Modifica ' : 'Nuovo ') + def.uno, def.campi, dati, Object.assign(opzVoli, {
-      valida: function (o, f) { var obbl = def.campi.filter(function (c) { return c[3] === true; })[0]; if (obbl && !o[obbl[0]]) { f.elements[obbl[0]].focus(); return false; } return true; },
+      valida: function (o, f) { var obbl = def.campi.filter(function (c) { return c[3] === true; })[0]; if (obbl && !o[obbl[0]]) { f.elements[obbl[0]].focus(); return false; }
+        if (sez === 'documenti') {
+          var gia = documentoDoppio(v, Object.assign({ docRif: s ? s.docRif : dati.docRif }, o), idSotto);
+          if (gia) { avvisaDoppio(gia); return false; }
+        }
+        return true; },
       salva: function (o) {
         if (!v[sez]) v[sez] = [];
         if (s) { var t = v[sez].filter(function (x) { return x.id === idSotto; })[0]; Object.keys(o).forEach(function (k) { t[k] = o[k]; }); }
@@ -689,12 +728,15 @@ var Viaggi = (function () {
       if (pd) {
         var vDoc = JSON.parse(JSON.stringify(Store.get(d.docPersAdd)));
         if (!vDoc.documenti) vDoc.documenti = [];
+        var gia = documentoDoppio(vDoc, { docRif: pd.id });
+        if (gia) { avvisaDoppio(gia); return true; }
         vDoc.documenti.push({ id: C.nuovoId(), allegati: [], tipo: pd.tipo, persona: pd.persona, numero: pd.numero, rilascio: pd.rilascio, scadenza: pd.scadenza, rilasciatoDa: pd.rilasciatoDa, docRif: pd.id });
         Store.upsert(vDoc); ui.toast('Documento aggiunto al viaggio');
       } else ui.toast('Prima salva il documento in «I miei dati»');
       return true;
     }
     if (d.modificaSotto) { var q = d.modificaSotto.split('|'); apriSotto(idCorrente(), q[0], q[1]); return true; }
+    if (d.importaElenco) { apriElencoMaps(d.importaElenco); return true; }
     if (d.aggiungiPunti) { apriPunti(d.aggiungiPunti); return true; }
     if (d.altro) { var k = d.altro.split('|'), vaggio = idCorrente(); if (k[0] === 'luogo') { var lg = (Store.get(vaggio).luoghi || []).filter(function (x) { return x.id === k[1]; })[0]; if (lg) apriLuogo(vaggio, null, JSON.parse(JSON.stringify(lg))); } else apriSotto(vaggio, 'hotel', k[1]); return true; }
     if (d.nuovoConcerto !== undefined) { apriConcerto(null); return true; }
@@ -843,7 +885,7 @@ var Viaggi = (function () {
     modulo('Aggiungi punti', [['nome', 'Nome del punto', 'text', 'Es. Ristorante da Mario'], ['testo', 'Coordinate (decimali, gradi o Plus Code), link o elenco, uno per riga', 'textarea'], ['simbolo', 'Simbolo', 'select', SIMBOLI_LUOGO], ['simboloAltro', 'Se scegli Altro, scrivi cosa è (es. 🍷 Enoteca)', 'text']], { nome: '', testo: '', simbolo: SIMBOLI_LUOGO[0], simboloAltro: '' }, {
       valida: function (o) {
         var r = parsaPunti(o.testo);
-        if (!r.punti.length) { ui.toast(r.scartate ? 'Non riconosco i punti: servono coordinate tipo 44.12, 11.23 o link Google Maps completi' : 'Scrivi almeno un punto'); return false; }
+        if (!r.punti.length) { ui.toast(ElencoMaps.trovaLink(o.testo) ? 'Se è il link di un elenco usa «⇩ Importa elenco Maps»; per un punto solo servono le coordinate' : r.scartate ? 'Non riconosco i punti: servono coordinate tipo 44.12, 11.23 o link Google Maps completi' : 'Scrivi almeno un punto'); return false; }
         return true;
       },
       salva: function (o) {
@@ -855,6 +897,72 @@ var Viaggi = (function () {
         r.punti.forEach(function (p) { vv.luoghi.push({ id: C.nuovoId(), nome: p.nome || 'Punto', lat: p.lat, lon: p.lon, simbolo: simbolo, note: '' }); });
         Store.upsert(vv); disegnaMappa(id);
         ui.toast('Aggiunti ' + r.punti.length + (r.scartate ? ' (' + r.scartate + ' non riconosciuti)' : ''));
+      }
+    });
+  }
+  // ---------- importa un elenco salvato di Google Maps ----------
+  var MAX_VIAGGIO = 45000; // una cella del foglio tiene 50.000 caratteri
+  function luogoPresente(v, p) { // stesso punto: a meno di 15 m, oppure stesso nome entro 150 m
+    return (v.luoghi || []).some(function (x) {
+      if (x.lat == null || x.lon == null) return false;
+      var dy = (x.lat - p.lat) * 111320, dx = (x.lon - p.lon) * 111320 * Math.cos(p.lat * Math.PI / 180), m = Math.sqrt(dx * dx + dy * dy);
+      var stesso = String(x.nome || '').trim().toLowerCase() === p.nome.trim().toLowerCase();
+      return stesso ? m < 150 : (m < 15 && p.nome === 'Punto');
+    });
+  }
+  function apriElencoMaps(id) {
+    var inCorso = false;
+    modulo('Importa elenco Maps', [['link', 'Link dell\'elenco', 'textarea']], { link: '' }, {
+      extraHtml: '<p class="testo-muto" style="margin:0">In Google Maps: Salvati → apri l\'elenco → Condividi → Copia link. L\'elenco deve essere condiviso, non privato.</p>',
+      valida: function (o, f) {
+        if (inCorso) return false;
+        var b = f.querySelector('[type=submit]');
+        inCorso = true; b.disabled = true; b.textContent = 'Leggo…';
+        ElencoMaps.leggi(o.link).then(function (r) {
+          if (f.isConnected && ui.foglio.open) scegliPunti(id, r);
+        }).catch(function (e) { if (f.isConnected) ui.toast(e.message); })
+          .then(function () { inCorso = false; b.disabled = false; b.textContent = 'Leggi elenco'; });
+        return false; // il foglio resta aperto fino alla risposta
+      },
+      salva: function () {},
+      dopo: function (f) { f.querySelector('[type=submit]').textContent = 'Leggi elenco'; f.elements.link.focus(); }
+    });
+  }
+  function scegliPunti(id, r) {
+    var esc = ui.esc, v = Store.get(id), gia = r.punti.map(function (p) { return luogoPresente(v, p); });
+    var nuovi = gia.filter(function (x) { return !x; }).length;
+    var selezionati = function (f) { return Array.prototype.map.call(f.querySelectorAll('[name=punto]:checked'), function (c) { return r.punti[+c.value]; }); };
+    var conPunti = function (punti, simbolo) {
+      var vv = JSON.parse(JSON.stringify(Store.get(id)));
+      if (!vv.luoghi) vv.luoghi = [];
+      punti.forEach(function (p) { if (!luogoPresente(vv, p)) vv.luoghi.push({ id: C.nuovoId(), nome: p.nome, lat: p.lat, lon: p.lon, simbolo: simbolo, note: [p.nota, p.indirizzo].filter(Boolean).join(' · ') }); });
+      return vv;
+    };
+    modulo(r.nome || 'Elenco Maps', [['simbolo', 'Simbolo per tutti', 'select', SIMBOLI_LUOGO], ['simboloAltro', 'Se scegli Altro, scrivi cosa è (es. 🍷 Enoteca)', 'text']], { simbolo: '📍 Altro', simboloAltro: '' }, {
+      extraHtml: '<fieldset class="punti-elenco"><legend>' + r.punti.length + (r.punti.length === 1 ? ' punto' : ' punti') + (nuovi < r.punti.length ? ', ' + (r.punti.length - nuovi) + ' già nel viaggio' : '') + '</legend>' +
+        (nuovi ? '<button type="button" class="btn secondario piccolo" data-tutti>Togli tutti</button>' : '') +
+        r.punti.map(function (p, i) {
+          return '<label><input type="checkbox" name="punto" value="' + i + '"' + (gia[i] ? ' disabled' : ' checked') + '><span><b>' + esc(p.nome) + '</b>' + (gia[i] ? ' <small>già nel viaggio</small>' : '') + (p.nota || p.indirizzo ? '<small>' + esc([p.nota, p.indirizzo].filter(Boolean).join(' · ')) + '</small>' : '') + '</span></label>';
+        }).join('') + '</fieldset>' +
+        (r.senza ? '<p class="testo-muto" style="margin:0">' + r.senza + ' senza posizione, non importabili.</p>' : '') +
+        (r.troncato ? '<p class="testo-muto" style="margin:0">L\'elenco è molto lungo: qui ci sono solo i primi punti.</p>' : ''),
+      dopo: function (f) {
+        var b = f.querySelector('[type=submit]'), t = f.querySelector('[data-tutti]');
+        var conta = function () { var n = selezionati(f).length; b.textContent = 'Importa ' + n; b.disabled = !n; if (t) t.textContent = n ? 'Togli tutti' : 'Scegli tutti'; };
+        f.addEventListener('change', conta);
+        if (t) t.onclick = function () { var metti = !selezionati(f).length; f.querySelectorAll('[name=punto]:not(:disabled)').forEach(function (c) { c.checked = metti; }); conta(); };
+        conta();
+      },
+      valida: function (o, f) {
+        var s = selezionati(f); if (!s.length) return false;
+        if (JSON.stringify(conPunti(s, '📍 Altro')).length > MAX_VIAGGIO) { ui.toast('Troppi punti per un solo viaggio: togline qualcuno (di solito ci stanno circa 150)'); return false; }
+        return true;
+      },
+      leggiExtra: function (f) { return { punti: selezionati(f) }; },
+      salva: function (o) {
+        var prima = (Store.get(id).luoghi || []).length, vv = conPunti(o.punti, simboloFinale(o));
+        Store.upsert(vv); disegnaMappa(id);
+        var n = vv.luoghi.length - prima; ui.toast(n === 1 ? 'Importato 1 punto' : 'Importati ' + n + ' punti');
       }
     });
   }
